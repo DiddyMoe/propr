@@ -80,11 +80,11 @@ A comment request reviews the pull request head at the time ProPR reads the comm
 | State | Meaning |
 | --- | --- |
 | Queued | Accepted and waiting for a worker. |
-| Running | The reviewer is analyzing the pull request. |
-| Analyzed | The analysis is stored and waiting to publish. |
+| Reviewing | The reviewer is analyzing the pull request. |
+| Ready to publish | The analysis is stored and waiting to publish. |
 | Publishing | ProPR is posting to GitHub. |
 | Published | The review or comment is on GitHub. **Open on GitHub** links to it. |
-| Preview complete | The analysis is stored and nothing was posted (`publish: false`). |
+| Preview ready | The analysis is stored and nothing was posted (`publish: false`). |
 | Stale | The pull request changed before publishing: a new head commit, a new base branch, or it closed. Request a new review. |
 | Interrupted | A restart stopped the work partway. Retry it. |
 | Failed | The request stopped with the error shown. Retry it after fixing the cause. |
@@ -99,7 +99,7 @@ Turning the feature off, removing a repository, or disconnecting the token makes
 
 ## Reading the result
 
-Expand **Result** on a request in Settings to see the stored analysis: the overall evaluation, numbered findings with file and line, suggestions, and the full reviewer output. All of it is model text, labeled as untrusted. Treat it as a draft opinion, not a verdict.
+Expand **Result** on a request in Settings to see the overall evaluation and the numbered findings, each with its smallest correction and, when the reviewer gave one, its file and line. `get_contributor_review` returns the whole stored analysis, including suggestions and the full reviewer output. All of it is model text, labeled as untrusted. Treat it as a draft opinion, not a verdict.
 
 The published review says that ProPR generated it at the author's request and names the reviewer model and the reviewed commit. Before posting, ProPR defuses `@mentions`, issue references, HTML comments, and lines that read as slash commands in the model text, so the review notifies no one and triggers no bot. Findings that do not land on a changed line go into the review body instead of an inline comment.
 
@@ -114,7 +114,7 @@ Large pull requests may be reviewed in part. The result says so when GitHub with
 | Rejected | GitHub no longer accepts the token, it lost the `public_repo` scope, or it now belongs to a different account. Connect a new one. |
 | Disconnected | You disconnected it. Connect a token to resume. |
 
-**Recheck** asks GitHub about the current token without replacing it. When a token is rejected or disconnected, watched repositories pause and requests that have not started publishing fail.
+**Check again** asks GitHub about the current token without replacing it. When a token is rejected or disconnected, watched repositories pause and requests that have not started publishing fail.
 
 The token is encrypted with `PROPR_CREDENTIAL_ENCRYPTION_KEY`, which defaults to `SYSTEM_TASK_SECRET` and then `SESSION_SECRET`. If that key changes, ProPR can no longer read the stored token. Settings then shows the token as rejected with that reason, and you connect it again.
 
