@@ -31,6 +31,7 @@ import { commentAuthorMayFollowUp, commentSeatConsumed, getSystemBotUsernames, i
 import { authorizeCommentPluginCommand, discardCommentPluginCommandWriteGrant, resolveCommentPluginCommand, type MatchedPluginCommand, type PluginCommandRun } from '../plugins/pluginCommands.js';
 import { enqueueCommentPluginCommand } from '../plugins/pluginCommandDeliveries.js';
 import { ensurePendingCommentDrain, pendingCommentsRetainedUntil } from './pendingCommentDrain.js';
+import { hasContributorReviewMarker } from '../utils/contributorReviewMarker.js';
 
 export interface UltrafixDeps {
     loadUltrafixRatingGoal: () => Promise<number>;
@@ -954,6 +955,7 @@ export async function dispatchPostedFollowup(
     });
 }
 
+// eslint-disable-next-line complexity -- ordered intake admission: each early return records one reason the delivery is not work
 export async function processCommentEvent(payload: IssueCommentEvent | PullRequestReviewCommentEvent, eventType: CommentEventType, correlationId: string, config: CommentEventConfig): Promise<DeliveryDisposition> {
     const { redisClient } = config;
     const correlatedLogger = logger.withCorrelation(correlationId);
@@ -969,6 +971,9 @@ export async function processCommentEvent(payload: IssueCommentEvent | PullReque
     if (rawComment.body.trim() === '<!-- propr-parent-execution-pending -->') {
         return { status: 'ignored', reason: 'admission_parent_pending' };
     }
+    // Contributor-review output is posted as the contributor's own account, so
+    // author filters admit it; the marker keeps it from ever becoming a request.
+    if (hasContributorReviewMarker(rawComment.body)) return { status: 'ignored', reason: 'contributor_review_output' };
 
     const commentAuthor = rawComment.user.login;
     const parsedCommand = parseSlashCommand(rawComment.body);

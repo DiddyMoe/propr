@@ -5,7 +5,7 @@ import type { Redis } from 'ioredis';
 import { TaskStates, getExecutionLogDirectory } from '@propr/core';
 import type { WorkerStateManager } from '@propr/core';
 import { db } from '@propr/core';
-import { filterCommentByAuthor } from '@propr/core';
+import { filterCommentByAuthor, hasContributorReviewMarker } from '@propr/core';
 import type { UnprocessedComment, CommentJobData } from '@propr/core';
 import { extractLinkedIssuesAcceptanceCriteria, isReasoningLevelLabel, parseReasoningLevelFromLabels } from '@propr/shared';
 import type { AcceptanceCriterion, ReasoningLevel, ReasoningLevelLabel } from '@propr/shared';
@@ -300,6 +300,8 @@ export function buildCommentHistory(commentsByTime: PRComment[], prData: PRData,
 
     if (reversedComments.length > 0) {
         for (const comment of reversedComments) {
+            // ProPR output posted as the contributor would otherwise read as the human's own request.
+            if (hasContributorReviewMarker(comment.body)) continue;
             const filterResult = filterCommentByAuthor(comment.user.login, comment.user.type, correlationId);
             if (filterResult.shouldFilter) continue;
 

@@ -1,7 +1,7 @@
 import {
     checkCommentIgnore, checkCommentTrigger, COMMENT_BATCH_DELAY_MS, extractLlmFromLabels, filterCommentByAuthor,
     generateCorrelationId, getCheckRunsStatusForRepo, getCurrentPRHead, getIssueQueue, handleError,
-    hasValidTriggerLabel, loadFollowupIgnoreKeywords, logger, parentScopeFromCommentJob, parentScopeFromIssueBody, resolveModelAlias,
+    hasContributorReviewMarker, hasValidTriggerLabel, loadFollowupIgnoreKeywords, logger, parentScopeFromCommentJob, parentScopeFromIssueBody, resolveModelAlias,
     skipAgentIntake, triggerUltrafixCheckRunHook, wasRefused,
     type AgentIntakeBlocker, type CommentJobData, type UnprocessedComment,
 } from '@propr/core';
@@ -279,8 +279,10 @@ async function collectUnprocessedComments(
     const mayFollowUp = createPollingGate(pr.number, commentContext, redisClient);
 
     const ignoreKeywords = await loadFollowupIgnoreKeywords();
-    // A `/scope` decision is recorded by its acknowledgement, never by a run.
-    const readyComments = commentsByTime.filter(comment => comment.body?.trim() !== '<!-- propr-parent-execution-pending -->' && !isScopeCommandComment(comment.body));
+    // A `/scope` decision is recorded by its acknowledgement, never by a run. Contributor-review
+    // output is posted as the contributor's own account, so the author filter below would admit it.
+    const readyComments = commentsByTime.filter(comment => comment.body?.trim() !== '<!-- propr-parent-execution-pending -->'
+        && !isScopeCommandComment(comment.body) && !hasContributorReviewMarker(comment.body));
     for (const comment of readyComments) {
         const commentAuthor = comment.user.login;
         const filterResult = filterCommentByAuthor(commentAuthor, correlationId);

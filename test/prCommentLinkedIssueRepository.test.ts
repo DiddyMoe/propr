@@ -8,6 +8,7 @@ await mock.module('@propr/core', {
         getExecutionLogDirectory: () => "/tmp/unused-linked-issue-test-logs",
         db: () => undefined,
         filterCommentByAuthor: () => true,
+        hasContributorReviewMarker: () => false,
     },
 });await mock.module('../src/jobs/prCompletionComment.js', { namedExports: { buildCompletionComment: async () => '' } });
 

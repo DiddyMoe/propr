@@ -196,9 +196,11 @@ const { buildCiFailureFollowupMarker } = await import('../packages/core/src/webh
 // gate source so both intake paths are exercised against one fake GitHub.
 await mock.module('../src/jobs/ultrafixResumeClaim.js', { namedExports: { hasUltrafixResumeCandidate: async () => false } });
 const { skipAgentIntake } = await import('../packages/core/src/intake/agentIntakeReadiness.js');
+const { hasContributorReviewMarker } = await import('../packages/core/src/utils/contributorReviewMarker.js');
 await mock.module('@propr/core', {
     namedExports: {
         skipAgentIntake,
+        hasContributorReviewMarker,
         parentScopeFromCommentJob,
         parentScopeFromIssueBody,
         logger: mockLogger,
@@ -459,6 +461,18 @@ describe('processCommentEvent with the assignment gate', () => {
         assert.equal(mockQueueAdd.mock.callCount(), 1);
     });
 
+    test('contributor-review output from an allowed human is never a request; the same text unmarked still is', async () => {
+        const body = 'please fix the null check in parser.ts';
+        const marked = `${body}\n\n<!-- propr:contributor-review request=7 head=abc123 -->`;
+        const ignored = await processCommentEvent(prCommentEvent(marked, ALICE), 'issue_comment', 'c-contrib-1', createConfig());
+        assert.deepEqual(ignored, { status: 'ignored', reason: 'contributor_review_output' });
+        assert.equal(mockQueueAdd.mock.callCount(), 0);
+
+        const accepted = await processCommentEvent(prCommentEvent(body, ALICE), 'issue_comment', 'c-contrib-2', createConfig());
+        assert.equal(accepted.status, 'accepted');
+        assert.equal(mockQueueAdd.mock.callCount(), 1);
+    });
+
     test('gate on, assigned to A: A starts work, B is ignored and told once', async () => {
         gateEnabled = true;
         github.assignees.set(PR, [ALICE]);
@@ -696,6 +710,12 @@ describe('pollForPullRequestComments with the assignment gate', () => {
         const scopeDecision = { id: 1, body: '/scope The retry cap moves to a separate PR.', user: ALICE, created_at: '2026-10-09T10:00:00Z' };
         const followUp = { id: 2, body: 'please also fix the lint errors', user: ALICE, created_at: '2026-10-09T10:01:00Z' };
         assert.deepEqual(await poll(createMockRedis(), [scopeDecision, followUp]), [2]);
+    });
+
+    test('polling never queues contributor-review output from an allowed human; the unmarked comment beside it still is', async () => {
+        const reviewOutput = { id: 1, body: 'Consider a guard here.\n<!-- propr:contributor-review request=7 head=abc123 -->', user: ALICE, created_at: '2026-10-09T10:00:00Z' };
+        const followUp = { id: 2, body: 'Consider a guard here.', user: ALICE, created_at: '2026-10-09T10:01:00Z' };
+        assert.deepEqual(await poll(createMockRedis(), [reviewOutput, followUp]), [2]);
     });
 
     test('a status comment with an ignore keyword is never queued; a genuine follow-up from the same account still is', async () => {

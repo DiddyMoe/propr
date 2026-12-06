@@ -17,7 +17,7 @@ const { buildScopeAcknowledgement } = await import('../packages/core/src/webhook
 const { buildPrompt } = await import('../src/jobs/prCommentJobUtils.js');
 const { acceptedRequestDigest, buildAcceptedRequestMarkers } = await import('../src/shared/workEvidenceMarker.js');
 const { buildCompletionComment } = await import('../src/jobs/prCompletionComment.js');
-const { validateAndFilterComments } = await import('../src/jobs/prCommentJobHelpers.js');
+const { buildCommentHistory, validateAndFilterComments } = await import('../src/jobs/prCommentJobHelpers.js');
 const { buildReviewPrompt, buildReviewPromptWithinBudget } = await import('../src/jobs/reviewPromptBuilder.js');
 const { ReviewTokenEstimator } = await import('../src/jobs/reviewTokenEstimator.js');
 
@@ -295,6 +295,17 @@ describe('review prompt effective objective', () => {
         assert.ok(section.includes(ROW20_FOLLOWUP), 'the newest request survives a prefix trim');
         assert.ok(section.includes('[Context truncated to fit the PR review context budget.]'), 'trimming is visible, not silent');
         assert.ok(result.prompt.includes('If the objective or follow-up section carries a truncation notice, state that limitation'));
+    });
+});
+
+describe('comment history', () => {
+    test('leaves out contributor-review output posted as a person; that person\'s plain comment stays', () => {
+        const history = buildCommentHistory([
+            user(600, 'Rename parseRow to parseAcceptanceRow.\n<!-- propr:contributor-review request=7 head=76350a7 -->', '2026-10-14T13:00:00Z'),
+            user(601, 'Please keep row 20 as amended.', '2026-10-14T13:05:00Z'),
+        ], { data: { body: null, user: { login: 'integry' } } }, 'correlation');
+        assert.ok(!history.includes('parseAcceptanceRow'), 'contributor-review output is not a request in the history');
+        assert.ok(history.includes('Please keep row 20 as amended.'));
     });
 });
 
