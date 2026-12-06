@@ -76,6 +76,7 @@ How ProPR receives GitHub events, plus what it watches for once they arrive. All
 | `PROPR_ROUTING_WS_PING_INTERVAL_MS` | `300000` (5 minutes) | Transport keepalive interval. Lower it only if a network path closes otherwise-healthy WebSockets. | Optional. |
 | `PROPR_ROUTING_WS_PONG_TIMEOUT_MS` | `30000` (30 seconds) | Maximum wait for a transport pong before the stale socket is terminated and reconnected. | Optional. |
 | `POLLING_INTERVAL_MS` | `60000` | Poll period when pulling events from the GitHub API. | Polling mode only. |
+| `CONTRIBUTOR_REVIEW_POLL_INTERVAL_SECONDS` | `60` | Seconds between scans for `/propr review` comments on each watched contributor repository (minimum 15). GitHub's poll-interval and rate-limit headers can lengthen the wait. See [Contributor reviews](../features/contributor-reviews.md). | Optional; any intake mode. |
 | `GH_WEBHOOK_SECRET` | Unset | Shared secret GitHub signs webhook deliveries with. | Direct webhook mode. |
 | `CONFIG_REPO` | Unset | Legacy switch that lets persisted Worker concurrency override the self-hosted process limit. | Optional. |
 | `GITHUB_USER_WHITELIST` | Empty | Bootstrap only. A comma-separated allowlist imported when no list has been stored. Edit it afterward in Settings → Workflow & PR rules. | Optional. |

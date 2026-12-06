@@ -197,6 +197,7 @@ export const SETTINGS_CATALOG: SettingEntry[] = [
   environment('events.intake_mode', 'GitHub event intake mode', ['GITHUB_EVENT_INTAKE_MODE'], ['routing websocket', 'polling', 'direct webhook']),
   environment('events.routing', 'Routing WebSocket connection', ['PROPR_ROUTING_URL', 'PROPR_ROUTING_WS_PING_INTERVAL_MS', 'PROPR_ROUTING_WS_PONG_TIMEOUT_MS'], ['routing URL', 'WebSocket keepalive']),
   environment('events.polling_interval', 'GitHub polling interval', ['POLLING_INTERVAL_MS'], ['poll period']),
+  environment('events.contributor_review_poll_interval', 'Contributor review command polling interval', ['CONTRIBUTOR_REVIEW_POLL_INTERVAL_SECONDS'], ['propr review comment scan', 'contributor review polling']),
   environment('events.webhook_secret', 'GitHub webhook secret', ['GH_WEBHOOK_SECRET'], ['webhook signing secret']),
   environment('events.config_repository', 'Legacy configuration repository', ['CONFIG_REPO'], ['config repo']),
   environment('access.bootstrap_admins', 'Bootstrap administrators', ['PROPR_ADMIN_USERS'], ['admin users', 'break glass admins']),

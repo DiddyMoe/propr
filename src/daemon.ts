@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- daemon startup registers every intake path, work producer, and shutdown step in one ordered sequence */
 import 'dotenv/config';
 import { enablePullRequestStatusMaintenance } from './jobs/pullRequestStatusSignal.js';
 import { scheduleManagedDiagnostics } from './daemon/managedDiagnostics.js';
@@ -55,6 +56,7 @@ import { scheduleAgentRunSweeps } from './agentRunScheduler.js';
 import { scheduleUltrafixResumeSweep } from './daemon/ultrafixResumeSweep.js';
 import { scheduleEpicMergeProgressRetrySweep } from './daemon/epicMergeProgressRetrySweep.js';
 import { scheduleNoChangeCompletionRecoverySweep } from './daemon/noChangeCompletionRecoverySweep.js';
+import { scheduleContributorReviewPolling, scheduleContributorReviewRecovery } from './daemon/contributorReviewSweeps.js';
 import { scheduleAutoMergeSweep, sweepAutoMergeCandidates } from './daemon/autoMergeSweep.js';
 import { scheduleMergeConflictSweep } from './daemon/mergeConflictSweep.js';
 import { createDaemonWorkProducers } from './daemon/workProducers.js';
@@ -236,6 +238,8 @@ async function startDaemon(options: DaemonStartOptions = {}): Promise<StartedDae
     producers.add('Ultrafix resume sweep', () => scheduleUltrafixResumeSweep(redisClient, { canResume: canAdmitWork }));
     producers.add('epic merge progress retry sweep', () => scheduleEpicMergeProgressRetrySweep());
     producers.add('no-change completion recovery sweep', () => scheduleNoChangeCompletionRecoverySweep(redisClient));
+    producers.add('contributor review command polling', () => scheduleContributorReviewPolling());
+    producers.add('contributor review recovery sweep', () => scheduleContributorReviewRecovery());
     producers.add('auto-merge sweep', () => scheduleAutoMergeSweep(undefined, async () => {
         if (await canAdmitWork()) await sweepAutoMergeCandidates();
     }));
