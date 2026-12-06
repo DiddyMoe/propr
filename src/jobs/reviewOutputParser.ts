@@ -14,12 +14,13 @@ import { extractRecordFields, formatRecordFields } from './reviewRecordFields.js
 import { parseReviewFindingCategory, type ReviewFindingCategory } from './reviewFindingCategory.js';
 import { stripAiReviewMarkers } from './aiReviewMarkerStrip.js';
 import {
-    escapeRegExp, extractMarkdownRecords, extractMarkdownSection, hasExpectedSections, hasSequentialRecordHeadings,
-    MACHINE_FINDING_FIELDS, PUBLIC_FINDING_FIELDS, reject, type ParseDiagnostics, type ReviewRejection,
+    escapeRegExp, extractMachineFindingFields, extractMarkdownRecords, extractMarkdownSection, FINDING_LOCATION_FIELD,
+    hasExpectedSections, hasSequentialRecordHeadings, parseFindingLocation, PUBLIC_FINDING_FIELDS, reject,
+    type FindingLocation, type ParseDiagnostics, type ReviewRejection,
 } from './reviewMarkdownRecords.js';
 import { parseSuggestionRecords, type ReviewSuggestion } from './reviewSuggestionRecords.js';
 
-export type { ReviewRejection } from './reviewMarkdownRecords.js';
+export type { FindingLocation, ReviewRejection } from './reviewMarkdownRecords.js';
 export type { ReviewSuggestion } from './reviewSuggestionRecords.js';
 
 export type ReviewOutputStatus = 'valid_with_blockers' | 'valid_clean' | 'invalid';
@@ -37,6 +38,8 @@ export interface ActionableFinding {
     minimumCorrection: string;
     /** The declined finding (e.g. `F3`) this record raises again with new evidence; absent on ordinary records. */
     reraises?: string;
+    /** Where the finding sits in the diff; only contributor reviews ask for it, and public comments never render it. */
+    location?: FindingLocation;
 }
 
 export interface StructuredReviewResult {
@@ -100,7 +103,7 @@ function parseMachineActionableRecords(section: string, diagnostics?: ParseDiagn
 
     const findings: ActionableFinding[] = [];
     for (const record of records) {
-        const fields = extractRecordFields(record.body, MACHINE_FINDING_FIELDS);
+        const fields = extractMachineFindingFields(record.body);
         if (!fields) {
             return reject(diagnostics, {
                 section: sectionName, record: record.id,
@@ -130,6 +133,7 @@ function parseMachineActionableRecords(section: string, diagnostics?: ParseDiagn
         if (reraises === null) {
             return reject(diagnostics, { section: sectionName, record: record.id, rule: '`reraises` must name one finding id such as `F3`' });
         }
+        const location = parseFindingLocation(fields.get(FINDING_LOCATION_FIELD));
         findings.push({
             id: record.id,
             title: record.title,
@@ -141,6 +145,7 @@ function parseMachineActionableRecords(section: string, diagnostics?: ParseDiagn
             requiredForMerge: true,
             minimumCorrection,
             ...(reraises && { reraises }),
+            ...(location && { location }),
         });
     }
     return findings;

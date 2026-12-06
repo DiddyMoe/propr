@@ -652,3 +652,77 @@ describe('buildReviewComment', () => {
         assert.strictEqual(reparsed.actionableFindings[0].minimumCorrection, scenarioCorrection);
     });
 });
+
+describe('finding location field', () => {
+    const record = (id: number, extra: string[] = []) => [
+        `### F${id}: Cache key ignores the repository ${id}`,
+        '- **category:** correctness',
+        `- **violatedRequirement:** Cache entries must be scoped to their repository ${id}.`,
+        `- **evidence:** \`src/cache.ts:${id}\` — static trace: two repositories share one key.`,
+        '- **introducedByPR:** true — the PR added the cache.',
+        '- **requiredForMerge:** true',
+        `- **minimumCorrection:** Include the repository in key ${id}.`,
+        ...extra,
+    ];
+    const review = (records: string[][], suggestions = ['No suggestions.']) => [
+        '## Overall Evaluation', 'Evaluation.',
+        '## Actionable Findings', ...(records.length ? records.flat() : ['No actionable findings.']),
+        '## Suggestions and Follow-ups', ...suggestions,
+        '## Score', 'Score: 5/10',
+    ].join('\n');
+    const located = (value: string) => review([record(1, [`- **location:** ${value}`])]);
+
+    test('parses a single line and a range; backticks are optional and the side is case-insensitive', () => {
+        const cases: Array<[string, unknown]> = [
+            ['RIGHT `src/foo.ts`:42', { path: 'src/foo.ts', side: 'RIGHT', line: 42 }],
+            ['LEFT `src/foo.ts`:40-42', { path: 'src/foo.ts', side: 'LEFT', line: 42, startLine: 40 }],
+            ['left src/foo.ts:40-42', { path: 'src/foo.ts', side: 'LEFT', line: 42, startLine: 40 }],
+        ];
+        for (const [value, expected] of cases) {
+            const parsed = parseStructuredReview(located(value));
+            assert.strictEqual(parsed.status, 'valid_with_blockers', value);
+            assert.deepStrictEqual(parsed.actionableFindings[0].location, expected, value);
+        }
+    });
+
+    test('a value that is not exactly one location drops only the location', () => {
+        const withoutLocation = parseStructuredReview(review([record(1)]));
+        assert.strictEqual(withoutLocation.status, 'valid_with_blockers');
+        for (const value of [
+            'src/foo.ts:42', 'RIGHT src/foo.ts', 'RIGHT src/foo.ts:0', 'RIGHT src/foo.ts:9-3', 'RIGHT /etc/passwd:1',
+            'RIGHT src/../x.ts:1', 'n/a', 'RIGHT `src/foo.ts`:42\n  and src/bar.ts:3',
+        ]) {
+            assert.deepStrictEqual(parseStructuredReview(located(value)), withoutLocation, value);
+        }
+    });
+
+    test('a repeated location never rejects the review; it drops the location', () => {
+        const parsed = parseStructuredReview(review([
+            record(1, ['- **location:** RIGHT `src/cache.ts`:1', '- **location:** RIGHT `src/cache.ts`:2']),
+            record(2, ['- **location:** RIGHT `src/cache.ts`:9']),
+        ]));
+        assert.strictEqual(parsed.status, 'valid_with_blockers');
+        assert.strictEqual(parsed.actionableFindings[0].location, undefined);
+        assert.strictEqual(parsed.actionableFindings[0].minimumCorrection, 'Include the repository in key 1.');
+        assert.deepStrictEqual(parsed.actionableFindings[1].location, { path: 'src/cache.ts', side: 'RIGHT', line: 9 });
+    });
+
+    test('public rendering ignores the location, and an ordinary review parses as before', () => {
+        const plain = review([record(1), record(2)]);
+        const withLocations = review([record(1, ['- **location:** RIGHT `src/cache.ts`:42']), record(2)]);
+        const published = renderPublicReview(withLocations, undefined, { firstFindingNumber: 3 });
+        assert.ok(published);
+        assert.strictEqual(published, renderPublicReview(plain, undefined, { firstFindingNumber: 3 }));
+
+        const ordinary = parseStructuredReview(plain);
+        assert.strictEqual(ordinary.status, 'valid_with_blockers');
+        assert.ok(ordinary.actionableFindings.every(finding => !('location' in finding)));
+    });
+
+    test('a Location label in suggestion prose stays prose', () => {
+        const body = review([], ['### S1: Retry uploads', '- **Location:** the retry loop in `src/upload.ts`.', '- **Why:** flaky networks.']);
+        const parsed = parseStructuredReview(body);
+        assert.strictEqual(parsed.status, 'valid_clean');
+        assert.match(parsed.suggestions[0].description, /^- \*\*Location:\*\* the retry loop/);
+    });
+});
