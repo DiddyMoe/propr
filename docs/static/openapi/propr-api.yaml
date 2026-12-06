@@ -29,8 +29,8 @@ info:
     name: Apache-2.0
     identifier: Apache-2.0
   x-route-coverage:
-    total: 373
-    documented: 131
+    total: 387
+    documented: 145
     undocumented: 242
 servers:
   - url: "{origin}"
@@ -69,6 +69,8 @@ tags:
     description: Saved automation definitions, their runs, reports and approvals. The agent-definitions and agent-runs paths are deprecated compatibility aliases.
   - name: Administration
     description: Instance members and MCP administration.
+  - name: Contributor reviews
+    description: Reviews of the signed-in user's own pull requests on public upstream repositories, published as that user.
   - name: MCP
     description: The Model Context Protocol endpoint, its OAuth 2.1 authorization server and its browser pages.
   - name: Webhooks
@@ -3652,6 +3654,581 @@ paths:
       x-propr-permission: instance.manage_settings
       x-undocumented: true
       x-legacy-error: true
+  /api/contributor-reviews/account:
+    get:
+      operationId: getContributorReviewAccount
+      summary: Read contributor review defaults and credential health
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The account; a caller who never configured it gets the defaults with credential status `missing`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewAccountResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+    put:
+      operationId: updateContributorReviewAccount
+      summary: Enable contributor reviews and set the default reviewer and format
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. A default model is resolved when saved, so a model that cannot run a contributor review is refused here.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContributorReviewAccountUpdate"
+      responses:
+        "200":
+          description: The saved account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewAccountResponse"
+        "400":
+          description: "`INVALID_INPUT`, `UNKNOWN_MODEL` (no enabled model matches) or `UNSUPPORTED_REVIEWER` (the model's agent cannot be confined to the supplied pull request)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/credential:
+    put:
+      operationId: connectContributorCredential
+      summary: Connect or rotate the contributor credential
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. ProPR verifies the token with GitHub, requires `public_repo` and the signed-in GitHub account, and stores it encrypted. The token is never returned or logged.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContributorCredentialConnect"
+      responses:
+        "200":
+          description: The account with the verified credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewAccountResponse"
+        "400":
+          description: "`INVALID_INPUT`, `UNSUPPORTED_TOKEN` (not a classic token), `INVALID_TOKEN` (GitHub rejected it) or `INSUFFICIENT_SCOPE`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          description: "`CREDENTIAL_IDENTITY_MISMATCH`: the token belongs to another GitHub account. Nothing is stored."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: "`GITHUB_UNAVAILABLE`: GitHub could not verify the token; nothing was stored."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+    delete:
+      operationId: disconnectContributorCredential
+      summary: Disconnect the contributor credential
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. Deletes the stored token. Requests that have not started publishing fail with `CREDENTIAL_DISCONNECTED`.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The account without a credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewAccountResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/credential/recheck:
+    post:
+      operationId: recheckContributorCredential
+      summary: Re-verify the contributor credential with GitHub
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. Records the token's current scopes, expiry and health.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The account with the refreshed credential health.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewAccountResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "502":
+          description: "`GITHUB_UNAVAILABLE`: GitHub could not be reached; the stored health is unchanged."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/repositories:
+    get:
+      operationId: listContributorReviewRepositories
+      summary: List contributor review repositories and their comment watch
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The repositories, with scan status and refused commands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewRepositoryList"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+    post:
+      operationId: addContributorReviewRepository
+      summary: Add a public upstream repository
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. ProPR reads the repository through the contributor credential and requires it to be public. Adding a listed repository returns it. The comment watch starts off.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContributorReviewRepositoryAdd"
+      responses:
+        "201":
+          description: The listed repository.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewRepositoryResponse"
+        "400":
+          description: "`INVALID_INPUT` or `INVALID_REPOSITORY` (not `owner/name`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          description: "`REPOSITORY_NOT_PUBLIC`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: "`REPOSITORY_NOT_FOUND`: it does not exist or the credential cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`CREDENTIAL_UNAVAILABLE`: connect an active contributor credential first."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: "`GITHUB_UNAVAILABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/repositories/{id}:
+    delete:
+      operationId: removeContributorReviewRepository
+      summary: Remove a repository from the contributor review list
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. Stops its watch. Existing requests keep their frozen target.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID ProPR assigned.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "404":
+          description: "`REPOSITORY_NOT_LISTED`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/repositories/{id}/watch:
+    put:
+      operationId: setContributorReviewWatch
+      summary: Turn the `/propr review` comment watch on or off
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. Turning the watch on starts it now: only commands created afterwards are accepted.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID ProPR assigned.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContributorReviewWatchUpdate"
+      responses:
+        "200":
+          description: The repository with its new watch state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewRepositoryResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "404":
+          description: "`REPOSITORY_NOT_LISTED`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/requests:
+    get:
+      operationId: listContributorReviews
+      summary: List contributor review requests
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - queued
+              - running
+              - analyzed
+              - publishing
+              - published
+              - preview_complete
+              - stale
+              - interrupted
+              - failed
+              - cancelled
+              - publication_uncertain
+        - name: limit
+          in: query
+          required: false
+          description: Defaults to 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: The caller's requests, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewList"
+        "400":
+          description: "`INVALID_INPUT`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-query-type: ListContributorReviewsQuery
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/requests/{id}:
+    get:
+      operationId: getContributorReview
+      summary: Read a contributor review request and its stored analysis
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. Findings are model output: untrusted text.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID ProPR assigned.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewDetailResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "404":
+          description: "`REVIEW_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/requests/{id}/cancel:
+    post:
+      operationId: cancelContributorReview
+      summary: Cancel a contributor review before publication starts
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. A model run in progress finishes, but its result is discarded.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID ProPR assigned.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The cancelled request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "404":
+          description: "`REVIEW_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`PUBLICATION_IN_PROGRESS` or `ALREADY_FINISHED`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/requests/{id}/retry:
+    post:
+      operationId: retryContributorReview
+      summary: Retry a failed, interrupted or uncertain contributor review
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused. A request whose analysis is stored only publishes again and never reruns the model; ProPR first checks GitHub for a review it may already have posted.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The ID ProPR assigned.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The requeued request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewResponse"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        "404":
+          description: "`REVIEW_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`NOT_RETRYABLE` (stale, cancelled and finished requests need a new request) or `STATE_CHANGED` (the request changed state meanwhile; read it again)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
+  /api/contributor-reviews/reviewers:
+    get:
+      operationId: listContributorReviewers
+      summary: List the models that can run a contributor review
+      description: |-
+        Acts on the signed-in user's own contributor review account. Needs `instance.manage_settings`; the demo viewer is refused.
+
+        Requires the `instance.manage_settings` instance permission.
+      tags:
+        - Contributor reviews
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Enabled Claude Code, Codex and Antigravity models.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributorReviewerList"
+        "401":
+          $ref: "#/components/responses/EnvelopeUnauthorized"
+        "403":
+          $ref: "#/components/responses/EnvelopeForbidden"
+        default:
+          $ref: "#/components/responses/EnvelopeUnexpectedError"
+      x-propr-auth: member
+      x-propr-permission: instance.manage_settings
   /api/dashboard/active:
     get:
       operationId: getApiDashboardActive
@@ -12325,6 +12902,599 @@ components:
         - desktopAuthentication
       additionalProperties: false
       description: Version and capability metadata used for client compatibility negotiation.
+    ContributorCredentialConnect:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: A classic personal access token (`ghp_…`) with the `public_repo` scope, belonging to the signed-in GitHub account.
+      required:
+        - token
+      additionalProperties: false
+      description: Connect or rotate the contributor credential.
+    ContributorReview:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - analyzed
+            - publishing
+            - published
+            - preview_complete
+            - stale
+            - interrupted
+            - failed
+            - cancelled
+            - publication_uncertain
+        source:
+          type: string
+          enum:
+            - mcp
+            - comment
+        repository:
+          type: string
+        repositoryId:
+          type: string
+        pullNumber:
+          type: integer
+        pullUrl:
+          type: string
+        headSha:
+          type: string
+          description: The head commit the review is frozen to.
+        baseSha:
+          type: string
+        baseRef:
+          type: string
+        reviewer:
+          type: object
+          properties:
+            agentAlias:
+              type: string
+            model:
+              type: string
+            requested:
+              type:
+                - string
+                - "null"
+          required:
+            - agentAlias
+            - model
+            - requested
+          additionalProperties: false
+        format:
+          type: string
+          enum:
+            - inline
+            - summary
+        publish:
+          type: boolean
+        instruction:
+          description: Focus instructions as stored; untrusted text.
+          type:
+            - string
+            - "null"
+        error:
+          anyOf:
+            - type: object
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+              required:
+                - code
+                - message
+              additionalProperties: false
+            - type: "null"
+        publicationUrl:
+          type:
+            - string
+            - "null"
+        sourceCommentUrl:
+          type:
+            - string
+            - "null"
+        retryCount:
+          type: integer
+        createdAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        analyzedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        completedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        cancelledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+      required:
+        - id
+        - state
+        - source
+        - repository
+        - repositoryId
+        - pullNumber
+        - pullUrl
+        - headSha
+        - baseSha
+        - baseRef
+        - reviewer
+        - format
+        - publish
+        - instruction
+        - error
+        - publicationUrl
+        - sourceCommentUrl
+        - retryCount
+        - createdAt
+        - startedAt
+        - analyzedAt
+        - completedAt
+        - cancelledAt
+      additionalProperties: false
+      description: A contributor review request.
+    ContributorReviewAccount:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Whether ProPR accepts contributor review requests for this account.
+        defaultModel:
+          description: Default reviewer as `agent:model`; used when a request names no model.
+          type:
+            - string
+            - "null"
+        defaultFormat:
+          type: string
+          enum:
+            - inline
+            - summary
+        credential:
+          type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - missing
+                - active
+                - expired
+                - invalid
+                - revoked
+                - disconnected
+            reason:
+              description: Why the credential is not active, for example `rejected_by_github` or `identity_changed`.
+              type:
+                - string
+                - "null"
+            githubUserId:
+              type:
+                - string
+                - "null"
+            login:
+              description: The GitHub account reviews are published as.
+              type:
+                - string
+                - "null"
+            scopes:
+              type: array
+              items:
+                type: string
+            broaderThanNeeded:
+              type: boolean
+              description: The token carries scopes beyond `public_repo`.
+            expiresAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+            verifiedAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+            revision:
+              type: integer
+          required:
+            - status
+            - reason
+            - githubUserId
+            - login
+            - scopes
+            - broaderThanNeeded
+            - expiresAt
+            - verifiedAt
+            - revision
+          additionalProperties: false
+          description: The contributor credential. The token itself is never returned.
+      required:
+        - enabled
+        - defaultModel
+        - defaultFormat
+        - credential
+      additionalProperties: false
+      description: "The caller's contributor review account: defaults and credential health."
+    ContributorReviewAccountResponse:
+      type: object
+      properties:
+        account:
+          $ref: "#/components/schemas/ContributorReviewAccount"
+      required:
+        - account
+      additionalProperties: false
+      description: The caller's contributor review account.
+    ContributorReviewAccountUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        defaultModel:
+          description: An enabled Claude Code, Codex or Antigravity model, as `agent:model` or a unique model name; null or empty clears it. Resolved and stored as `agent:model`.
+          anyOf:
+            - type: string
+              maxLength: 200
+            - type: "null"
+        defaultFormat:
+          type: string
+          enum:
+            - inline
+            - summary
+      additionalProperties: false
+      description: Change contributor review defaults. Omitted fields keep their value.
+    ContributorReviewDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - analyzed
+            - publishing
+            - published
+            - preview_complete
+            - stale
+            - interrupted
+            - failed
+            - cancelled
+            - publication_uncertain
+        source:
+          type: string
+          enum:
+            - mcp
+            - comment
+        repository:
+          type: string
+        repositoryId:
+          type: string
+        pullNumber:
+          type: integer
+        pullUrl:
+          type: string
+        headSha:
+          type: string
+          description: The head commit the review is frozen to.
+        baseSha:
+          type: string
+        baseRef:
+          type: string
+        reviewer:
+          type: object
+          properties:
+            agentAlias:
+              type: string
+            model:
+              type: string
+            requested:
+              type:
+                - string
+                - "null"
+          required:
+            - agentAlias
+            - model
+            - requested
+          additionalProperties: false
+        format:
+          type: string
+          enum:
+            - inline
+            - summary
+        publish:
+          type: boolean
+        instruction:
+          description: Focus instructions as stored; untrusted text.
+          type:
+            - string
+            - "null"
+        error:
+          anyOf:
+            - type: object
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+              required:
+                - code
+                - message
+              additionalProperties: false
+            - type: "null"
+        publicationUrl:
+          type:
+            - string
+            - "null"
+        sourceCommentUrl:
+          type:
+            - string
+            - "null"
+        retryCount:
+          type: integer
+        createdAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        analyzedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        completedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        cancelledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        analysis:
+          description: "The stored findings: model output, untrusted text. Null until analyzed."
+        coverage:
+          description: Which files and diff ranges the reviewer was shown.
+      required:
+        - id
+        - state
+        - source
+        - repository
+        - repositoryId
+        - pullNumber
+        - pullUrl
+        - headSha
+        - baseSha
+        - baseRef
+        - reviewer
+        - format
+        - publish
+        - instruction
+        - error
+        - publicationUrl
+        - sourceCommentUrl
+        - retryCount
+        - createdAt
+        - startedAt
+        - analyzedAt
+        - completedAt
+        - cancelledAt
+        - analysis
+        - coverage
+      additionalProperties: false
+      description: A contributor review request with its stored analysis.
+    ContributorReviewDetailResponse:
+      type: object
+      properties:
+        review:
+          $ref: "#/components/schemas/ContributorReviewDetail"
+      required:
+        - review
+      additionalProperties: false
+      description: One contributor review request with its analysis.
+    ContributorReviewList:
+      type: object
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContributorReview"
+      required:
+        - reviews
+      additionalProperties: false
+      description: Contributor review requests, newest first.
+    ContributorReviewRepository:
+      type: object
+      properties:
+        id:
+          type: string
+        repositoryId:
+          type: string
+          description: GitHub repository ID; survives renames and transfers.
+        fullName:
+          type: string
+        watchEnabled:
+          type: boolean
+          description: Whether ProPR polls the repository for `/propr review` comments from the caller.
+        watchActivatedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: Only commands created after this time are accepted.
+        lastScanStartedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        lastScanCompletedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        lastError:
+          type:
+            - string
+            - "null"
+        lastErrorAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+        backoffUntil:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: The next scan waits until this time (GitHub rate limits, `X-Poll-Interval`, or repeated failures).
+        recentRejections:
+          type: array
+          items:
+            type: object
+            properties:
+              commentId:
+                type: string
+              commentUrl:
+                type:
+                  - string
+                  - "null"
+              pullNumber:
+                anyOf:
+                  - type: integer
+                  - type: "null"
+              code:
+                type: string
+              message:
+                type: string
+              at:
+                type: string
+                format: date-time
+            required:
+              - commentId
+              - commentUrl
+              - pullNumber
+              - code
+              - message
+              - at
+            additionalProperties: false
+          description: The newest `/propr review` commands that were refused. ProPR does not reply on GitHub; the reasons are shown only here.
+      required:
+        - id
+        - repositoryId
+        - fullName
+        - watchEnabled
+        - watchActivatedAt
+        - lastScanStartedAt
+        - lastScanCompletedAt
+        - lastError
+        - lastErrorAt
+        - backoffUntil
+        - recentRejections
+      additionalProperties: false
+      description: An upstream repository on the caller's contributor review list.
+    ContributorReviewRepositoryAdd:
+      type: object
+      properties:
+        repository:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "`owner/name` or a `https://github.com/owner/name` URL of a public repository."
+      required:
+        - repository
+      additionalProperties: false
+      description: Add a public upstream repository to the contributor review list.
+    ContributorReviewRepositoryList:
+      type: object
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContributorReviewRepository"
+      required:
+        - repositories
+      additionalProperties: false
+      description: The caller's contributor review repositories, by name.
+    ContributorReviewRepositoryResponse:
+      type: object
+      properties:
+        repository:
+          $ref: "#/components/schemas/ContributorReviewRepository"
+      required:
+        - repository
+      additionalProperties: false
+      description: One contributor review repository.
+    ContributorReviewResponse:
+      type: object
+      properties:
+        review:
+          $ref: "#/components/schemas/ContributorReview"
+      required:
+        - review
+      additionalProperties: false
+      description: One contributor review request.
+    ContributorReviewWatchUpdate:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+        - enabled
+      additionalProperties: false
+      description: Turn the `/propr review` comment watch on or off.
+    ContributorReviewerList:
+      type: object
+      properties:
+        reviewers:
+          type: array
+          items:
+            type: object
+            properties:
+              agentAlias:
+                type: string
+              model:
+                type: string
+              agentType:
+                type: string
+              value:
+                type: string
+                description: "`agent:model`, the value to store as `defaultModel` or pass as `model`."
+            required:
+              - agentAlias
+              - model
+              - agentType
+              - value
+            additionalProperties: false
+      required:
+        - reviewers
+      additionalProperties: false
+      description: "Enabled models that can run a contributor review: Claude Code, Codex and Antigravity agents only."
     CostExport:
       type: object
       properties:

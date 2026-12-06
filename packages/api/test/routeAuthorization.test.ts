@@ -11,6 +11,7 @@ import {
 } from '../routeRegistry.js';
 import { createOperatorRequestRateLimiter } from '../requestRateLimits.js';
 import { configureDemoMode, DEMO_VIEWER_PERMISSIONS, resetConfiguredDemoMode } from '../demoMode.js';
+import { createContributorReviewRouteEntries } from '../contributorReviewRouteRegistry.js';
 import { SUMMARY_TREE_ROUTE_PATH } from '../routes/summaryBrowserRoutes.js';
 
 after(async () => closeConnection());
@@ -59,6 +60,7 @@ function createAuthorizationTestApp(operatorRateLimiter: RequestHandler = create
       operatorRateLimiter,
       visualPreviewAuthRoutes: handlerCollection(),
     }),
+    ...createContributorReviewRouteEntries(handlerCollection()),
   ];
   assertNoDuplicateRoutes(routes);
   registerRouteEntries(app, routes);
@@ -81,6 +83,23 @@ async function withServer(
   }
 }
 
+const contributorReviewRequests = [
+  ['GET', '/api/contributor-reviews/account'],
+  ['PUT', '/api/contributor-reviews/account'],
+  ['PUT', '/api/contributor-reviews/credential'],
+  ['DELETE', '/api/contributor-reviews/credential'],
+  ['POST', '/api/contributor-reviews/credential/recheck'],
+  ['GET', '/api/contributor-reviews/reviewers'],
+  ['GET', '/api/contributor-reviews/repositories'],
+  ['POST', '/api/contributor-reviews/repositories'],
+  ['PUT', '/api/contributor-reviews/repositories/repo-1/watch'],
+  ['DELETE', '/api/contributor-reviews/repositories/repo-1'],
+  ['GET', '/api/contributor-reviews/requests'],
+  ['GET', '/api/contributor-reviews/requests/review-1'],
+  ['POST', '/api/contributor-reviews/requests/review-1/cancel'],
+  ['POST', '/api/contributor-reviews/requests/review-1/retry'],
+] as const;
+
 const managementRequests = [
   ['GET', '/api/config/settings'],
   ['GET', '/api/config/agents'],
@@ -102,6 +121,7 @@ const managementRequests = [
   ['POST', '/api/agent-runtime/packages/verify'],
   ['GET', '/api/agents/codex/images'],
   ['POST', '/api/agents/codex/login-sessions'],
+  ...contributorReviewRequests,
 ] as const;
 
 describe('assembled instance permission routes', () => {
@@ -161,6 +181,23 @@ describe('assembled instance permission routes', () => {
         for (const path of ['/api/config/agent-tank', '/api/config/agent-tank/status', '/api/config/agent-tank/history']) {
           const response = await fetch(`${origin}${path}`, { headers });
           assert.equal(response.status, 403, path);
+        }
+      });
+    } finally {
+      resetConfiguredDemoMode();
+    }
+  });
+
+  test('demo users are refused every contributor review route, reads included', async () => {
+    configureDemoMode(true);
+    try {
+      await withServer(async origin => {
+        for (const [method, path] of contributorReviewRequests) {
+          const response = await fetch(`${origin}${path}`, { method, headers: { 'x-test-role': 'demo' } });
+          assert.equal(response.status, 403, `${method} ${path}`);
+          // The permission guard already refuses demo writes; reads reach the demo boundary, which holds them back from live data.
+          const expected = method === 'GET' ? 'DEMO_MODE_LIVE_DATA_UNAVAILABLE' : 'INSUFFICIENT_INSTANCE_PERMISSION';
+          assert.equal((await response.json() as { code: string }).code, expected, `${method} ${path}`);
         }
       });
     } finally {

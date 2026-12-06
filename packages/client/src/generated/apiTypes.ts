@@ -267,6 +267,199 @@ export interface Compatibility {
   desktopAuthentication: DesktopAuthenticationCapabilities;
 }
 
+/** Connect or rotate the contributor credential. */
+export interface ContributorCredentialConnect {
+  /** A classic personal access token (`ghp_…`) with the `public_repo` scope, belonging to the signed-in GitHub account. */
+  token: string;
+}
+
+/** A contributor review request. */
+export interface ContributorReview {
+  id: string;
+  state: "queued" | "running" | "analyzed" | "publishing" | "published" | "preview_complete" | "stale" | "interrupted" | "failed" | "cancelled" | "publication_uncertain";
+  source: "mcp" | "comment";
+  repository: string;
+  repositoryId: string;
+  pullNumber: number;
+  pullUrl: string;
+  /** The head commit the review is frozen to. */
+  headSha: string;
+  baseSha: string;
+  baseRef: string;
+  reviewer: {
+    agentAlias: string;
+    model: string;
+    requested: string | null;
+  };
+  format: "inline" | "summary";
+  publish: boolean;
+  /** Focus instructions as stored; untrusted text. */
+  instruction: string | null;
+  error: {
+    code: string;
+    message: string;
+  } | null;
+  publicationUrl: string | null;
+  sourceCommentUrl: string | null;
+  retryCount: number;
+  createdAt: string | null;
+  startedAt: string | null;
+  analyzedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+}
+
+/** The caller's contributor review account: defaults and credential health. */
+export interface ContributorReviewAccount {
+  /** Whether ProPR accepts contributor review requests for this account. */
+  enabled: boolean;
+  /** Default reviewer as `agent:model`; used when a request names no model. */
+  defaultModel: string | null;
+  defaultFormat: "inline" | "summary";
+  /** The contributor credential. The token itself is never returned. */
+  credential: {
+    status: "missing" | "active" | "expired" | "invalid" | "revoked" | "disconnected";
+    /** Why the credential is not active, for example `rejected_by_github` or `identity_changed`. */
+    reason: string | null;
+    githubUserId: string | null;
+    /** The GitHub account reviews are published as. */
+    login: string | null;
+    scopes: string[];
+    /** The token carries scopes beyond `public_repo`. */
+    broaderThanNeeded: boolean;
+    expiresAt: string | null;
+    verifiedAt: string | null;
+    revision: number;
+  };
+}
+
+/** The caller's contributor review account. */
+export interface ContributorReviewAccountResponse {
+  account: ContributorReviewAccount;
+}
+
+/** Change contributor review defaults. Omitted fields keep their value. */
+export interface ContributorReviewAccountUpdate {
+  enabled?: boolean;
+  /** An enabled Claude Code, Codex or Antigravity model, as `agent:model` or a unique model name; null or empty clears it. Resolved and stored as `agent:model`. */
+  defaultModel?: string | null;
+  defaultFormat?: "inline" | "summary";
+}
+
+/** A contributor review request with its stored analysis. */
+export interface ContributorReviewDetail {
+  id: string;
+  state: "queued" | "running" | "analyzed" | "publishing" | "published" | "preview_complete" | "stale" | "interrupted" | "failed" | "cancelled" | "publication_uncertain";
+  source: "mcp" | "comment";
+  repository: string;
+  repositoryId: string;
+  pullNumber: number;
+  pullUrl: string;
+  /** The head commit the review is frozen to. */
+  headSha: string;
+  baseSha: string;
+  baseRef: string;
+  reviewer: {
+    agentAlias: string;
+    model: string;
+    requested: string | null;
+  };
+  format: "inline" | "summary";
+  publish: boolean;
+  /** Focus instructions as stored; untrusted text. */
+  instruction: string | null;
+  error: {
+    code: string;
+    message: string;
+  } | null;
+  publicationUrl: string | null;
+  sourceCommentUrl: string | null;
+  retryCount: number;
+  createdAt: string | null;
+  startedAt: string | null;
+  analyzedAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  /** The stored findings: model output, untrusted text. Null until analyzed. */
+  analysis: unknown;
+  /** Which files and diff ranges the reviewer was shown. */
+  coverage: unknown;
+}
+
+/** One contributor review request with its analysis. */
+export interface ContributorReviewDetailResponse {
+  review: ContributorReviewDetail;
+}
+
+/** Contributor review requests, newest first. */
+export interface ContributorReviewList {
+  reviews: ContributorReview[];
+}
+
+/** An upstream repository on the caller's contributor review list. */
+export interface ContributorReviewRepository {
+  id: string;
+  /** GitHub repository ID; survives renames and transfers. */
+  repositoryId: string;
+  fullName: string;
+  /** Whether ProPR polls the repository for `/propr review` comments from the caller. */
+  watchEnabled: boolean;
+  /** Only commands created after this time are accepted. */
+  watchActivatedAt: string | null;
+  lastScanStartedAt: string | null;
+  lastScanCompletedAt: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  /** The next scan waits until this time (GitHub rate limits, `X-Poll-Interval`, or repeated failures). */
+  backoffUntil: string | null;
+  /** The newest `/propr review` commands that were refused. ProPR does not reply on GitHub; the reasons are shown only here. */
+  recentRejections: Array<{
+    commentId: string;
+    commentUrl: string | null;
+    pullNumber: number | null;
+    code: string;
+    message: string;
+    at: string;
+  }>;
+}
+
+/** Add a public upstream repository to the contributor review list. */
+export interface ContributorReviewRepositoryAdd {
+  /** `owner/name` or a `https://github.com/owner/name` URL of a public repository. */
+  repository: string;
+}
+
+/** The caller's contributor review repositories, by name. */
+export interface ContributorReviewRepositoryList {
+  repositories: ContributorReviewRepository[];
+}
+
+/** One contributor review repository. */
+export interface ContributorReviewRepositoryResponse {
+  repository: ContributorReviewRepository;
+}
+
+/** One contributor review request. */
+export interface ContributorReviewResponse {
+  review: ContributorReview;
+}
+
+/** Turn the `/propr review` comment watch on or off. */
+export interface ContributorReviewWatchUpdate {
+  enabled: boolean;
+}
+
+/** Enabled models that can run a contributor review: Claude Code, Codex and Antigravity agents only. */
+export interface ContributorReviewerList {
+  reviewers: {
+    agentAlias: string;
+    model: string;
+    agentType: string;
+    /** `agent:model`, the value to store as `defaultModel` or pass as `model`. */
+    value: string;
+  }[];
+}
+
 /** Recorded LLM executions grouped by the requested dimensions. */
 export interface CostExport {
   /** The requested period; null for all time. */
@@ -2467,6 +2660,13 @@ export interface TaskSubmissionExtensionsQuery {
   /** Agent the task would use. Omit for the instance default. */
   agentAlias?: string;
   model?: string;
+}
+
+/** Query parameters of `listContributorReviews`. */
+export interface ListContributorReviewsQuery {
+  state?: "queued" | "running" | "analyzed" | "publishing" | "published" | "preview_complete" | "stale" | "interrupted" | "failed" | "cancelled" | "publication_uncertain";
+  /** Defaults to 20. */
+  limit?: number;
 }
 
 /** Query parameters of `listPlanExecutionBlockedEvents`. */

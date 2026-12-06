@@ -39,6 +39,7 @@ const TAGS: { name: string; description: string; prefixes: string[] }[] = [
   { name: 'Agents', description: 'Agent login, images, runtime packages and health.', prefixes: ['/api/agents', '/api/agent-runtime'] },
   { name: 'Automations', description: 'Saved automation definitions, their runs, reports and approvals. The agent-definitions and agent-runs paths are deprecated compatibility aliases.', prefixes: ['/api/automation-definitions', '/api/automation-runs', '/api/agent-definitions', '/api/agent-runs', '/api/internal/agent-runs'] },
   { name: 'Administration', description: 'Instance members and MCP administration.', prefixes: ['/api/admin'] },
+  { name: 'Contributor reviews', description: 'Reviews of the signed-in user\'s own pull requests on public upstream repositories, published as that user.', prefixes: ['/api/contributor-reviews'] },
   { name: 'MCP', description: 'The Model Context Protocol endpoint, its OAuth 2.1 authorization server and its browser pages.', prefixes: ['/api/extensions/mcp', '/api/mcp', '/mcp', '/.well-known', '/authorize', '/token', '/register', '/revoke'] },
   { name: 'Webhooks', description: 'GitHub webhook intake.', prefixes: ['/webhook'] },
 ];

@@ -149,6 +149,8 @@ import { createAgentRunInternalRoutes } from './routes/agentRunInternalRoutes.js
 import { createIdleShutdownRouteEntries } from './idleShutdownRouteRegistry.js';
 import { createInstanceSpritesRouteEntries } from './instanceSpritesRouteRegistry.js';
 import { createInstanceSpritesRoutes } from './routes/instanceSpritesRoutes.js';
+import { createContributorReviewRouteEntries } from './contributorReviewRouteRegistry.js';
+import { createContributorReviewRoutes } from './routes/contributorReviewRoutes.js';
 import { createIdleActivityMiddleware, createWakeHandler, startApiIdleShutdown } from './idleShutdownIntegration.js';
 import { registerDesktopApiBoundary } from './desktopApiBoundary.js';
 import {
@@ -596,6 +598,7 @@ export function setupRoutes(): void {
     ...createMemberCatalogRouteEntries({ instanceCatalogRoutes }),
     ...createIdleShutdownRouteEntries(idleShutdownRoutes),
     ...createInstanceSpritesRouteEntries(instanceSpritesRoutes),
+    ...createContributorReviewRouteEntries(createContributorReviewRoutes()),
     ...createManagementRouteEntries({
       adminRoutes,
       adminMcpRoutes,
