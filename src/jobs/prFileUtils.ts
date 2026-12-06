@@ -47,6 +47,13 @@ export async function fetchPRFiles({
     return files;
 }
 
+/** Changed files whose full head content is worth adding as review context: not removed, not binary-looking. */
+export function selectContentFiles<T extends Pick<PRFile, 'filename' | 'status'>>(files: readonly T[], maxFiles = 10): T[] {
+    return files
+        .filter(f => f.status !== 'removed' && !f.filename.match(/\.(png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|pdf|zip|tar|gz)$/i))
+        .slice(0, maxFiles);
+}
+
 interface FetchPRFileContentsParams {
     octokit: Awaited<ReturnType<typeof getAuthenticatedOctokit>>;
     repoOwner: string;
@@ -72,11 +79,7 @@ export async function fetchPRFileContents(params: FetchPRFileContentsParams): Pr
         maxSizePerFile = 50000,
     } = params;
     const contents = new Map<string, string>();
-    const eligibleFiles = files
-        .filter(f => f.status !== 'removed' && !f.filename.match(/\.(png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|pdf|zip|tar|gz)$/i))
-        .slice(0, maxFiles);
-
-    for (const file of eligibleFiles) {
+    for (const file of selectContentFiles(files, maxFiles)) {
         try {
             const resp = await octokit.request('GET /repos/{owner}/{repo}/contents/{path}', {
                 owner: repoOwner,
