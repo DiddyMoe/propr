@@ -190,8 +190,8 @@ function withoutLocationFields(body: string): string | null {
 
 /**
  * Machine F# fields. A location that breaks the field grammar, such as a
- * repeated `location` line, drops only the location: the review is never
- * rejected because of it.
+ * repeated `location` line, drops only the location. The record is rejected
+ * only when the location's extent is unclear; see {@link withoutLocationFields}.
  */
 export function extractMachineFindingFields(body: string): Map<string, string> | null {
     const fields = extractRecordFields(body, MACHINE_FINDING_RECORD_FIELDS);

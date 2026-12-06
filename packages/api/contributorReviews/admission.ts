@@ -178,7 +178,7 @@ export class ContributorReviewAdmission {
     this.enqueue = dependencies.enqueue ?? enqueueOnIssueQueue;
   }
 
-  // eslint-disable-next-line complexity -- one ordered admission checklist; splitting it would hide the order the handoff requires
+  // eslint-disable-next-line complexity -- one ordered admission checklist; splitting it would hide the order of its checks
   async admit(input: ContributorReviewInput): Promise<AdmissionResult> {
     const sourceKey = sourceKeyFor(input.source);
     const inputHash = input.source.kind === 'mcp' ? hashContributorInput(input) : null;
