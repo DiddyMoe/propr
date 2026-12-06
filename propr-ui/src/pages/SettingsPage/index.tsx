@@ -21,7 +21,7 @@ import { useDesktop } from '../../desktop/DesktopContext';
 import SettingsNavigation, { type SettingsNavigationSection } from './SettingsNavigation';
 import McpServerSection from './McpServerSection';
 import { useSettingsCategoryRoute } from './useSettingsCategoryRoute';
-import { agentExtensionSections, agentRuntimeSections, idleShutdownSections, maintenanceSections, settingsDataSections } from './settingsDataSections';
+import { agentExtensionSections, agentRuntimeSections, contributorReviewSections, idleShutdownSections, maintenanceSections, settingsDataSections } from './settingsDataSections';
 import SettingsSaveStatusBar from './SettingsSaveStatusBar';
 
 const AdminSettingsPage: React.FC = () => {
@@ -313,6 +313,7 @@ const AdminSettingsPage: React.FC = () => {
       )
     },
     ...settingsDataSections(),
+    ...contributorReviewSections(user),
     {
       id: 'mcp-server',
       category: 'integrations',

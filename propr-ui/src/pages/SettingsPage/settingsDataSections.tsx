@@ -4,6 +4,7 @@ import InstanceStorageSection from './InstanceStorageSection';
 import { VisualPreviewUploadSettings } from './VisualPreviewAuthSection';
 import MaintenanceSection from './MaintenanceSection';
 import IdleShutdownSection from './IdleShutdownSection';
+import ContributorReviewsSection from './ContributorReviewsSection';
 import InstanceSpritesSection from './InstanceSpritesSection';
 import type { SettingsNavigationSection } from './SettingsNavigation';
 import type { CurrentUser } from '../../api/proprTypes';
@@ -68,6 +69,17 @@ export function idleShutdownSections(user: CurrentUser | null): SettingsNavigati
     category: 'maintenance',
     searchText: 'idle shutdown stop sleep wake auto stop start fly machine systemd cost metered host scale to zero PROPR_IDLE_SHUTDOWN',
     content: <IdleShutdownSection />
+  }];
+}
+
+/** Contributor reviews of the administrator's own upstream pull requests; the API requires `instance.manage_settings`. */
+export function contributorReviewSections(user: CurrentUser | null): SettingsNavigationSection[] {
+  if (!canManageInstanceStorage(user)) return [];
+  return [{
+    id: 'contributor-reviews',
+    category: 'integrations',
+    searchText: 'contributor review upstream open source pull request publish as me personal access token PAT classic public_repo watch repositories /propr review inline summary comment',
+    content: <ContributorReviewsSection />,
   }];
 }
 

@@ -83,6 +83,7 @@ const sidebars: SidebarsConfig = {
         'features/pr-commands',
         'features/mcp-chat',
         'features/visual-previews',
+        'features/contributor-reviews',
       ],
     },
     {

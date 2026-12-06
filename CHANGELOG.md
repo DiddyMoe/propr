@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Contributor reviews.** ProPR can review a pull request you opened on a
+  public repository you do not maintain and publish the result there as you:
+  either one GitHub review with inline comments (event `COMMENT`, never an
+  approval) or one summary comment. Ask through the new MCP tool
+  `review_external_pull_request`, or comment `/propr review [model=X]
+  [format=inline|summary]` on the pull request in a watched repository.
+  ProPR polls watched repositories about once a minute; set
+  `CONTRIBUTOR_REVIEW_POLL_INTERVAL_SECONDS` to change that. Instance
+  administrators set this up in Settings → Contributor reviews. There you
+  connect a classic token with `public_repo`, choose the repositories, a
+  default reviewer, and a format, and follow, cancel, or retry requests. The
+  reviewer runs on a Claude Code, Codex, or Antigravity agent on the Docker
+  runtime and sees only the pull request ProPR supplies. The MCP tools need
+  the new `contribute` scope, which existing MCP grants do not have:
+  reconnect the client to use them. The REST routes are under
+  `/api/contributor-reviews`. See
+  [Contributor reviews](docs/docs/features/contributor-reviews.md).
+
 ## [0.9.4] - 2026-12-01
 
 ### Added
