@@ -28,7 +28,7 @@ export class McpPolicy {
     readonly config: McpConfig,
     // The browser's GitHub grant; see sharedCredential().
     private readonly userGrants: Pick<GitHubUserGrantService, 'resolve'> = githubUserGrantService,
-    private readonly contributorRepositories: Pick<ContributorRepositoryStore, 'findByName'> = new ContributorRepositoryStore(),
+    private readonly contributorRepositories: Pick<ContributorRepositoryStore, 'findByName' | 'findByRepositoryId'> = new ContributorRepositoryStore(),
   ) {
     this.jwks = config.connect ? createRemoteJWKSet(new URL(config.connect.jwks), { timeoutDuration: 5000, cooldownDuration: 30_000 }) : undefined;
   }
@@ -235,12 +235,16 @@ export class McpPolicy {
    * Gate for `repositoryPolicy: 'contributor'` tools: the target is an upstream
    * repository ProPR does not manage, so the boundary is the `contribute` scope
    * plus the caller's contributor allowlist instead of the grant's repositories.
+   * The list is keyed by GitHub ID, so a name it does not hold may still be a
+   * listed repository's name before or after a rename.
    */
   async contributorRepository(principal: McpPrincipal, repository: string): Promise<void> {
     this.requireScope(principal, 'contribute');
-    if (!await this.contributorRepositories.findByName(principal.user.id, repository)) {
-      throw new McpError('REPOSITORY_FORBIDDEN', 'Repository is not on your contributor review list. Add it in Settings → Contributor reviews.', 403);
-    }
+    if (await this.contributorRepositories.findByName(principal.user.id, repository)) return;
+    const [owner, repo] = repository.split('/');
+    const named = await principal.github.request('GET /repos/{owner}/{repo}', { owner, repo }).catch(() => null);
+    if (named && await this.contributorRepositories.findByRepositoryId(principal.user.id, String(named.data.id))) return;
+    throw new McpError('REPOSITORY_FORBIDDEN', 'Repository is not on your contributor review list. Add it in Settings → Contributor reviews.', 403);
   }
 
   async repository(principal: McpPrincipal, repository: string, write = false, options: boolean | { includeDisabled?: boolean; allowUnconfigured?: boolean } = false): Promise<void> {
