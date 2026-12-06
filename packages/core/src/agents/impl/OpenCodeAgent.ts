@@ -6,6 +6,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import logger from '../../utils/logger.js';
 import { Agent, AgentConfig, AgentTaskOptions, AgentExecutionResult, AnalysisResult, AnalyzeOptions } from '../types.js';
+import { refuseConfinedAnalysis } from '../confinedAnalysis.js';
 import { getAgentRuntime, runAgent } from '../runtime/registry.js';
 import { renderDockerRunArgs } from '../runtime/dockerRunArgs.js';
 import type { AgentRunSpec } from '../runtime/types.js';
@@ -156,6 +157,7 @@ export class OpenCodeAgent implements Agent {
     }
 
     async analyze(prompt: string, options?: AnalyzeOptions): Promise<AnalysisResult> {
+        refuseConfinedAnalysis('opencode', options);
         const { context, model, taskId, taskNumber, prNumber, executionType, correlationId, repository, metadata, suppressLlmLog, readOnlyWorkspacePath, allowReadOnlyCommands, responseFormat = 'text', timeoutMs } = options || {};
         const startTime = Date.now();
         const effectiveModel = model || this.config.defaultModel || 'unknown';

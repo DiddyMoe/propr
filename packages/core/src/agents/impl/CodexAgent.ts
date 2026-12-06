@@ -24,7 +24,8 @@ import { persistLlmLog, createLlmLogFromAnalysis, buildTaskWorkRef, buildAnalysi
 import { analysisReasoningLevelField, attachComputeUsage, buildAnalysisSafetySuffix, executeWithUsageTracking } from './utils/index.js';
 import type { ExecutionType } from '../../utils/llmMetrics.types.js';
 import { resolveAgentTerminationReason } from '../termination.js';
-import { buildCodexRunSpec, type CodexDockerArgsParams } from './utils/codexDockerArgsBuilder.js';
+import { buildCodexRunSpec, buildConfinedCodexAnalysisRunSpec, type CodexDockerArgsParams } from './utils/codexDockerArgsBuilder.js';
+import { assertConfinedAnalysisRoute, isConfinedAnalysis } from '../confinedAnalysis.js';
 import { assertToolPolicySupported, codexToolPolicyArgs } from '../agentToolPolicy.js';
 import { executeCodexAppServerGoal } from './codexAppServer.js';
 import { codexAutoApplyConflict } from './utils/codexExtensionConflict.js';
@@ -257,6 +258,7 @@ export class CodexAgent implements Agent {
     async analyze(prompt: string, options?: AnalyzeOptions): Promise<AnalysisResult> {
         const { context, model, taskId, taskNumber, prNumber, executionType, correlationId, repository, metadata, timeoutMs, responseFormat = 'text', reasoningLevel, useConfiguredReasoningLevel = false, suppressLlmLog, readOnlyWorkspacePath, allowReadOnlyCommands = false } = options || {};
         const startTime = Date.now();
+        assertConfinedAnalysisRoute(this.config, options);
         const effectiveModel = model || this.config.defaultModel || 'unknown';
 
         logger.info({
@@ -267,18 +269,8 @@ export class CodexAgent implements Agent {
         const suffix = buildAnalysisSafetySuffix(responseFormat, allowReadOnlyCommands, readOnlyWorkspacePath);
         const analysisPrompt = context ? `${prompt}\n\nContext:\n${context}${suffix}` : `${prompt}${suffix}`;
         try {
-            const analysisWorkspace = readOnlyWorkspacePath || this.prepareScratchWorkspace();
             const effectiveReasoningLevel = await this.resolveEffectiveReasoningLevel(reasoningLevel, effectiveModel, useConfiguredReasoningLevel);
-            const runSpec = this.buildRunSpec({
-                worktreePath: analysisWorkspace,
-                ...await prepareAnalysisGitAccess(options, analysisWorkspace, this.config),
-                modelName: effectiveModel === 'unknown' ? undefined : effectiveModel,
-                issueNumber: 0, jsonOutput: true, taskId, executionType, reasoningLevel: effectiveReasoningLevel,
-                readOnlyWorkspace: !!readOnlyWorkspacePath,
-                repositoryInspection: !!readOnlyWorkspacePath && allowReadOnlyCommands,
-            });
-
-            runSpec.workspace.kind = readOnlyWorkspacePath ? 'repository' : 'scratch';
+            const runSpec = await this.buildAnalysisRunSpec(options, effectiveModel === 'unknown' ? undefined : effectiveModel, effectiveReasoningLevel);
             const { result, usageMetrics } = await executeWithUsageTracking(
                 'codex',
                 async () => runAgent(this.config, runSpec, { agentAlias: this.config.alias, diagnostics: { provider: this.config.type, agent: this.config.id, configPath: this.config.configPath, credentials: this.config.envVars },
@@ -432,6 +424,22 @@ export class CodexAgent implements Agent {
      */
     private buildDockerArgs(params: CodexDockerArgsParams): string[] {
         return renderDockerRunArgs(this.buildRunSpec(params));
+    }
+
+    /** The analysis container. A confined analysis never mints a GitHub token and mounts no workspace. */
+    private async buildAnalysisRunSpec(options: AnalyzeOptions | undefined, modelName: string | undefined, reasoningLevel: CodexRuntimeReasoningLevel | ''): Promise<AgentRunSpec> {
+        const { taskId, executionType, readOnlyWorkspacePath, allowReadOnlyCommands = false } = options || {};
+        if (isConfinedAnalysis(options)) return buildConfinedCodexAnalysisRunSpec(this.config, { modelName, taskId, executionType, reasoningLevel });
+        const analysisWorkspace = readOnlyWorkspacePath || this.prepareScratchWorkspace();
+        const runSpec = this.buildRunSpec({
+            worktreePath: analysisWorkspace,
+            ...await prepareAnalysisGitAccess(options, analysisWorkspace, this.config),
+            modelName, issueNumber: 0, jsonOutput: true, taskId, executionType, reasoningLevel,
+            readOnlyWorkspace: !!readOnlyWorkspacePath,
+            repositoryInspection: !!readOnlyWorkspacePath && allowReadOnlyCommands,
+        });
+        runSpec.workspace.kind = readOnlyWorkspacePath ? 'repository' : 'scratch';
+        return runSpec;
     }
 
     private buildRunSpec(params: CodexDockerArgsParams): AgentRunSpec {

@@ -31,6 +31,7 @@ export type { DetailedUsageStats, CachePricingMultipliers } from './utils/tokenC
 export { buildAnalysisSafetySuffix } from './agents/impl/utils/analysisPromptSafety.js';
 export { sanitizeAgentReport } from './agents/agentReportSanitizer.js';
 export { resolveEffectiveContextRepositories } from './agents/agentGitAccess.js';
+export { ConfinedAnalysisUnsupportedError } from './agents/confinedAnalysis.js';
 export { formatResetTime, addModelSpecificDelay, parseResetTimeFromMessage, calculateNextRoundHourPlus2Minutes, formatRetryTime, hoursUntil } from './utils/scheduling.js';
 export { isGithubUserWhitelisted } from './utils/userWhitelist.js';
 export { filterCommentByAuthor, checkCommentTrigger, checkCommentIgnore } from './utils/commentFilters.js';

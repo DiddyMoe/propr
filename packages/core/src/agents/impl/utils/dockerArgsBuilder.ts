@@ -18,6 +18,7 @@ import { AgentRunSpecBuilder, agentRunMcpGrant, agentRunNetwork } from '../../ru
 import { renderDockerRunArgs } from '../../runtime/dockerRunArgs.js';
 import type { AgentRunMcpGrant, AgentRunSpec } from '../../runtime/types.js';
 import { createContainerExecutionId } from './containerExecutionId.js';
+import { confinedAnalysisEnvironment, confinedAnalysisWorkspace } from '../../confinedAnalysis.js';
 import {
     buildRepositoryScoutMcpConfig,
     REPOSITORY_SCOUT_CONTAINER_ROOT,
@@ -310,6 +311,52 @@ export function buildClaudeRunSpec(
         agentAlias: config.alias
     }, 'Docker args built for Claude agent');
 
+    return applyAgentRunLaunchWrapper(builder.build(), config.type);
+}
+
+export interface ConfinedClaudeAnalysisParams {
+    modelName: string;
+    taskId?: string;
+    executionType?: string;
+    reasoningLevel?: ClaudeRuntimeReasoningLevel | '';
+}
+
+/**
+ * Describes a confined Claude Code analysis (`AnalyzeOptions.confinement`).
+ * The container gets no workspace, git, log or GitHub credential mounts and
+ * no GitHub variables; only the provider config store and the read-only
+ * `.claude.json` seed. The CLI loads no MCP servers and no user, project or
+ * local settings (so no hooks or permission rules), and has no built-in tools.
+ */
+export function buildConfinedClaudeAnalysisRunSpec(
+    config: AgentConfig,
+    maxTurns: number,
+    params: ConfinedClaudeAnalysisParams
+): AgentRunSpec {
+    const { modelName, taskId, executionType, reasoningLevel } = params;
+    const builder = new AgentRunSpecBuilder({
+        agentType: config.type, image: config.dockerImage, alias: config.alias,
+        name: buildClaudeContainerName(config, 0, taskId, executionType), stdin: true,
+        user: '0:0', network: agentRunNetwork(agentContainerNetwork()), security: { capAdd: ['CHOWN'] },
+        workspace: confinedAnalysisWorkspace(),
+    }).credentialBind(resolveConfigPath(config.configPath), '/home/node/.claude', false, { provider: 'claude', store: 'config', perRun: true });
+    addClaudeConfigSeed(builder);
+    for (const [name, value] of confinedAnalysisEnvironment(config.envVars)) builder.env(name, value);
+    builder.env('PROPR_REPO_SETUP', '0');
+    // A saved selection of a model Anthropic has retired runs on its successor.
+    const cleanModelName = currentClaudeModel(modelName.slice(modelName.lastIndexOf(':') + 1));
+    builder.command(
+        'claude', '-p', '-', '--no-session-persistence',
+        '--model', cleanModelName, '--max-turns', maxTurns.toString(),
+        '--output-format', 'stream-json', '--verbose',
+        '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands',
+        // Nothing is pre-approved, so any permission check is denied instead of prompted.
+        '--permission-mode', 'dontAsk',
+        ...(reasoningLevel ? ['--effort', reasoningLevel] : []),
+        '--system-prompt', 'You are a helpful assistant.',
+        '--tools', '',
+    );
+    logger.info({ requestedModel: cleanModelName, hasReasoningLevel: !!reasoningLevel, agentAlias: config.alias }, 'Docker args built for confined Claude analysis');
     return applyAgentRunLaunchWrapper(builder.build(), config.type);
 }
 

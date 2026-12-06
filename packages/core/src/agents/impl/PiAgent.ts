@@ -5,6 +5,7 @@ import { assertToolPolicySupported, withPromptOnlyToolPolicy } from '../agentToo
 import { prepareAgentGitAccess, prepareAnalysisGitAccess } from '../agentGitAccess.js';
 import logger from '../../utils/logger.js';
 import type { Agent, AgentConfig, AgentCredentialCheckResult, AgentTaskOptions, AgentExecutionResult, AnalysisResult, AnalyzeOptions } from '../types.js';
+import { refuseConfinedAnalysis } from '../confinedAnalysis.js';
 import type { ExecutionResult as DockerCommandResult } from '../../claude/docker/dockerExecutor.js';
 import { verifyWorktreeStructure, verifyWorktreePostExecution, setWorktreeOwnership, UsageLimitError } from '../../claude/claudeHelpers.js';
 import { isAgentCapacityError } from '../agentCapacity.js';
@@ -193,6 +194,7 @@ export class PiAgent implements Agent {
     }
 
     async analyze(prompt: string, options?: AnalyzeOptions): Promise<AnalysisResult> {
+        refuseConfinedAnalysis('pi', options);
         const { context, model, taskId, taskNumber, prNumber, executionType, correlationId, repository, metadata, timeoutMs, responseFormat = 'text', suppressLlmLog, readOnlyWorkspacePath, allowReadOnlyCommands = false, reasoningLevel, useConfiguredReasoningLevel = false } = options || {};
         const startTime = Date.now();
         const effectiveModel = model || this.config.defaultModel;

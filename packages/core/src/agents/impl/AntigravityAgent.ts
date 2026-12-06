@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- task, goal and analysis launches share this class's credential check, model-id resolution and output parsing */
 import { executeWithExtensions } from '../../extensions/extensionLaunch.js';
 import { antigravityCredentialRoot } from '../../diagnostics/credentialRedaction.js';
 import { antigravityToolPolicyArgs, assertToolPolicySupported, withPromptOnlyToolPolicy } from '../agentToolPolicy.js';
@@ -28,7 +29,8 @@ import fs from 'fs';
 import { randomUUID } from 'node:crypto';
 import { resolveAgentTerminationReason } from '../termination.js';
 import type { AgentWatchdogTrip } from '../../claude/docker/agentActivityWatchdog.js';
-import { buildAntigravityRunSpec } from './utils/antigravityDockerArgsBuilder.js';
+import { buildAntigravityRunSpec, buildConfinedAntigravityAnalysisRunSpec } from './utils/antigravityDockerArgsBuilder.js';
+import { assertConfinedAnalysisRoute, isConfinedAnalysis } from '../confinedAnalysis.js';
 import { readBoundedProviderOutputFile } from './utils/boundedProviderOutput.js';
 import { detectAntigravityPrintTimeout } from './utils/antigravityPrintTimeout.js';
 import { antigravityRunLoginFailure, inspectAntigravityCredentials, resolveAntigravityLoginFailure } from './utils/antigravityCredentialCheck.js';
@@ -387,6 +389,7 @@ export class AntigravityAgent implements Agent {
     async analyze(prompt: string, options?: AnalyzeOptions): Promise<AnalysisResult> {
         const { context, model, taskId, taskNumber, prNumber, executionType, correlationId, repository, metadata, timeoutMs, responseFormat = 'text', suppressLlmLog, readOnlyWorkspacePath, allowReadOnlyCommands = false, reasoningLevel: requestedReasoningLevel, useConfiguredReasoningLevel } = options || {};
         const startTime = Date.now();
+        assertConfinedAnalysisRoute(this.config, options);
         logger.info({ agentAlias: this.config.alias, promptLength: prompt.length, hasContext: !!context, requestedModel: model, taskId, executionType }, 'Running lightweight analysis via Antigravity agent...');
         const effectiveModel = model || this.config.defaultModel || 'antigravity-gemini-4-hydrogen';
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_ANTIGRAVITY_ANALYSIS_TIMEOUT_MS;
@@ -397,9 +400,7 @@ export class AntigravityAgent implements Agent {
                 ? await this.resolveReasoningLevel(requestedReasoningLevel, effectiveModel)
                 : requestedReasoningLevel;
             const requestedCliModel = toAntigravityCliModelId(effectiveModel, reasoningLevel);
-            const runSpec = this.buildRunSpec({ worktreePath: readOnlyWorkspacePath || '/tmp/antigravity-analysis', ...await prepareAnalysisGitAccess(options, readOnlyWorkspacePath || '/tmp/antigravity-analysis', this.config), modelName: effectiveModel, reasoningLevel, issueNumber: 0, taskId, executionType, readOnlyWorkspace: !!readOnlyWorkspacePath, repositoryInspection: !!readOnlyWorkspacePath && allowReadOnlyCommands, printTimeoutMs: effectiveTimeoutMs });
-
-            runSpec.workspace.kind = readOnlyWorkspacePath ? 'repository' : 'scratch';
+            const runSpec = await this.buildAnalysisRunSpec(options, { modelName: effectiveModel, reasoningLevel, cliModel: requestedCliModel, printTimeoutMs: effectiveTimeoutMs });
             const { result, usageMetrics } = await executeWithUsageTracking(
                 'antigravity',
                 async () => runAgent(this.config, runSpec, { agentAlias: this.config.alias, diagnostics: { provider: this.config.type, agent: this.config.id, configPath: this.config.configPath, authenticationRoot: this.getHostConfigPath(), credentials: this.config.envVars }, timeout: effectiveTimeoutMs, stdinData: fullPrompt, taskId, model: effectiveModel }),
@@ -473,6 +474,16 @@ export class AntigravityAgent implements Agent {
     private async resolveReasoningLevel(level: ModelReasoningLevel | undefined, model: string | undefined): Promise<ModelReasoningLevel> {
         const route = model ? getAntigravityCompatibilityRoute(model) : undefined;
         return level ?? route?.effort ?? resolveAgentModelReasoningLevel(this.config.modelReasoningLevels, route?.model ?? model) ?? await loadModelReasoningLevel();
+    }
+
+    /** The analysis container. A confined analysis never mints a GitHub token and mounts no workspace. */
+    private async buildAnalysisRunSpec(options: AnalyzeOptions | undefined, run: { modelName: string; reasoningLevel?: ModelReasoningLevel; cliModel: string; printTimeoutMs: number }): Promise<AgentRunSpec> {
+        const { taskId, executionType, readOnlyWorkspacePath, allowReadOnlyCommands = false } = options || {};
+        if (isConfinedAnalysis(options)) return buildConfinedAntigravityAnalysisRunSpec(this.config, this.getHostConfigPath(), { taskId, executionType, modelName: run.modelName, cliModel: run.cliModel, printTimeoutMs: run.printTimeoutMs });
+        const worktreePath = readOnlyWorkspacePath || '/tmp/antigravity-analysis';
+        const runSpec = this.buildRunSpec({ worktreePath, ...await prepareAnalysisGitAccess(options, worktreePath, this.config), modelName: run.modelName, reasoningLevel: run.reasoningLevel, issueNumber: 0, taskId, executionType, readOnlyWorkspace: !!readOnlyWorkspacePath, repositoryInspection: !!readOnlyWorkspacePath && allowReadOnlyCommands, printTimeoutMs: run.printTimeoutMs });
+        runSpec.workspace.kind = readOnlyWorkspacePath ? 'repository' : 'scratch';
+        return runSpec;
     }
 
     private buildDockerArgs(params: AntigravityRunParams): string[] { return renderDockerRunArgs(this.buildRunSpec(params)); }

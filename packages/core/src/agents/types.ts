@@ -351,6 +351,17 @@ export interface AnalyzeOptions {
      * Scout callers must skip agents without a granular file-tool allowlist.
      */
     allowReadOnlyCommands?: boolean;
+    /**
+     * `'supplied-context'` runs the analysis on untrusted input with only the
+     * prompt as context, enforced by CLI flags, config and container setup:
+     * no GitHub credentials, no repository or other host mounts, no inherited
+     * MCP servers, and no tools that write, execute or fetch. Provider auth for
+     * the agent CLI stays available. Agents and runtimes that cannot enforce
+     * every part throw `ConfinedAnalysisUnsupportedError` instead of running
+     * unrestricted. Cannot be combined with `readOnlyWorkspacePath` or
+     * `allowReadOnlyCommands`.
+     */
+    confinement?: 'supplied-context';
 }
 
 export interface AgentExecutionResult {

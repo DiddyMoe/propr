@@ -7,6 +7,7 @@ import {
 } from '../services/syntheticRoutingService.js';
 import { estimateTokens } from '../utils/tokenCalculation.js';
 import { takeAgentCapacityPin } from './agentCapacity.js';
+import { ConfinedAnalysisUnsupportedError, isConfinedAnalysis } from './confinedAnalysis.js';
 
 /** Agent facade that keeps the requested virtual identity while routing calls centrally. */
 export class SyntheticAgent implements Agent {
@@ -32,6 +33,10 @@ export class SyntheticAgent implements Agent {
   }
 
   analyze(prompt: string, options: AnalyzeOptions = {}): Promise<AnalysisResult> {
+    if (isConfinedAnalysis(options)) {
+      // Routing picks, and may fail over to, any member, so no route is known to enforce it.
+      return Promise.reject(new ConfinedAnalysisUnsupportedError(`Synthetic agent ${this.config.alias} cannot enforce confined analysis; choose a Claude, Codex or Antigravity agent on the docker runtime`));
+    }
     const session = this.routing.begin({
       requestedAgentAlias: this.config.alias,
       requestedModel: options.model || this.config.defaultModel,

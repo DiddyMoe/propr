@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- task and analysis launches share this class's runtime home, secret files and session parsing */
 import { executeWithExtensions } from '../../extensions/extensionLaunch.js';
 import { retireProviderRuntime } from '../../diagnostics/managedLogRuntime.js';
 import { assertToolPolicySupported, vibeToolPolicyArgs, withPromptOnlyToolPolicy } from '../agentToolPolicy.js';
@@ -5,6 +6,7 @@ import fs from 'fs';
 import { prepareAgentGitAccess, prepareAnalysisGitAccess } from '../agentGitAccess.js';
 import logger from '../../utils/logger.js';
 import { Agent, AgentConfig, AgentTaskOptions, AgentExecutionResult, AgentToolPolicy, AnalysisResult, AnalyzeOptions } from '../types.js';
+import { refuseConfinedAnalysis } from '../confinedAnalysis.js';
 import { agentDockerImageExists } from '../../claude/docker/dockerImagePresence.js';
 import { getAgentRuntime, runAgent } from '../runtime/registry.js';
 import { renderDockerRunArgs } from '../runtime/dockerRunArgs.js';
@@ -203,6 +205,7 @@ export class VibeAgent implements Agent {
 
     // eslint-disable-next-line complexity
     async analyze(prompt: string, options?: AnalyzeOptions): Promise<AnalysisResult> {
+        refuseConfinedAnalysis('vibe', options);
         const { context, model, taskId, taskNumber, prNumber, executionType, correlationId, repository, metadata, timeoutMs, responseFormat = 'text', suppressLlmLog, readOnlyWorkspacePath, allowReadOnlyCommands = false } = options || {};
         const startTime = Date.now();
         const effectiveModel = model || this.config.defaultModel;

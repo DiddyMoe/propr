@@ -26,6 +26,9 @@ import {
 } from '../../claude/claudeHelpers.js';
 import { randomUUID } from 'node:crypto';
 import { NoDefaultModelConfiguredError } from '../../config/modelAliases.js';
+import { assertConfinedAnalysisRoute, isConfinedAnalysis } from '../confinedAnalysis.js';
+import { buildConfinedClaudeAnalysisRunSpec } from './utils/dockerArgsBuilder.js';
+import type { AgentRunSpec } from '../runtime/types.js';
 import {
     assertReasoningLevelCliVersionSupported,
     resolveConfigPath,
@@ -317,6 +320,7 @@ export class ClaudeAgent implements Agent {
             requestedModel: model, taskId, executionType
         }, 'Running lightweight analysis via Claude agent...');
 
+        assertConfinedAnalysisRoute(this.config, options);
         const effectiveModel = model || this.config.defaultModel;
         if (!effectiveModel) throw new NoDefaultModelConfiguredError();
         const suffix = buildAnalysisSafetySuffix(responseFormat, allowReadOnlyCommands, readOnlyWorkspacePath);
@@ -329,16 +333,7 @@ export class ClaudeAgent implements Agent {
                 effectiveModel,
                 useConfiguredReasoningLevel
             );
-            const runSpec = buildClaudeRunSpec(this.config, this.maxTurns, {
-                worktreePath: analysisWorkspace.path, ...await prepareAnalysisGitAccess(options, analysisWorkspace.path, this.config),
-                modelName: effectiveModel, issueNumber: 0, systemPrompt: 'You are a helpful assistant.',
-                tools: analysisWorkspace.tools, taskId, executionType,
-                readOnlyWorkspace: analysisWorkspace.readOnly,
-                repositoryInspection: analysisWorkspace.repositoryInspection,
-                reasoningLevel: effectiveReasoningLevel
-            });
-
-            runSpec.workspace.kind = analysisWorkspace.kind;
+            const runSpec = await this.buildAnalysisRunSpec(options, analysisWorkspace, effectiveModel, effectiveReasoningLevel);
             const { result, usageMetrics } = await executeWithUsageTracking(
                 'claude',
                 async () => runAgent(this.config, runSpec, { agentAlias: this.config.alias, diagnostics: { provider: this.config.type, agent: this.config.id, configPath: this.config.configPath, credentials: this.config.envVars },
@@ -402,6 +397,19 @@ export class ClaudeAgent implements Agent {
                 response: '', modelUsed: effectiveModel, executionTimeMs, success: false, error: (error as Error).message
             };
         }
+    }
+
+    /** The analysis container. A confined analysis never mints a GitHub token and mounts no workspace. */
+    private async buildAnalysisRunSpec(options: AnalyzeOptions | undefined, workspace: ReturnType<typeof resolveClaudeAnalysisWorkspace>, modelName: string, reasoningLevel: ClaudeRuntimeReasoningLevel | ''): Promise<AgentRunSpec> {
+        const { taskId, executionType } = options || {};
+        if (isConfinedAnalysis(options)) return buildConfinedClaudeAnalysisRunSpec(this.config, this.maxTurns, { modelName, taskId, executionType, reasoningLevel });
+        const runSpec = buildClaudeRunSpec(this.config, this.maxTurns, {
+            worktreePath: workspace.path, ...await prepareAnalysisGitAccess(options, workspace.path, this.config),
+            modelName, issueNumber: 0, systemPrompt: 'You are a helpful assistant.', tools: workspace.tools, taskId, executionType,
+            readOnlyWorkspace: workspace.readOnly, repositoryInspection: workspace.repositoryInspection, reasoningLevel,
+        });
+        runSpec.workspace.kind = workspace.kind;
+        return runSpec;
     }
 
     /** Loads the configured reasoning level when it is supported by this agent runtime. */

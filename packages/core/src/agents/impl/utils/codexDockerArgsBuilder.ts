@@ -13,6 +13,7 @@ import { AgentRunSpecBuilder, agentRunMcpGrant, agentRunNetwork } from '../../ru
 import { renderDockerRunArgs } from '../../runtime/dockerRunArgs.js';
 import type { AgentRunSpec } from '../../runtime/types.js';
 import { createContainerExecutionId } from './containerExecutionId.js';
+import { confinedAnalysisEnvironment, confinedAnalysisWorkspace } from '../../confinedAnalysis.js';
 import {
     buildCodexRepositoryScoutArgs,
     REPOSITORY_SCOUT_CONTAINER_ROOT,
@@ -230,6 +231,62 @@ export function buildCodexRunSpec(config: AgentConfig, params: CodexDockerArgsPa
         logger.debug({ issueNumber, agentAlias: config.alias }, 'No model specified, Codex agent will use default');
     }
     logger.info({ issueNumber, agentAlias: config.alias }, 'Docker args built for Codex agent');
+    return applyAgentRunLaunchWrapper(builder.build(), 'codex');
+}
+
+/**
+ * `codex exec` switches for a confined analysis. The user config.toml (its
+ * MCP servers, profiles and providers) and execpolicy rules are ignored; the
+ * workspace is never trusted, so project config is not loaded; project docs
+ * are capped at zero bytes; and every feature that adds a shell, file, web,
+ * image, app, plugin, hook, goal or sub-agent tool is off.
+ */
+const CONFINED_CODEX_ARGS = [
+    '--ignore-user-config', '--ignore-rules', '--sandbox', 'read-only',
+    '--config', 'approval_policy="never"',
+    '--config', 'features.shell_tool=false', '--config', 'features.unified_exec=false',
+    '--config', 'features.multi_agent=false', '--config', 'features.apps=false',
+    '--config', 'features.plugins=false', '--config', 'features.hooks=false',
+    '--config', 'features.browser_use=false', '--config', 'features.computer_use=false',
+    '--config', 'features.image_generation=false', '--config', 'features.view_image=false',
+    '--config', 'features.goals=false', '--config', 'web_search="disabled"',
+    '--config', 'project_doc_max_bytes=0',
+];
+
+export interface ConfinedCodexAnalysisParams {
+    modelName?: string;
+    taskId?: string;
+    executionType?: string;
+    reasoningLevel?: CodexRuntimeReasoningLevel | '';
+}
+
+/**
+ * Describes a confined Codex analysis (`AnalyzeOptions.confinement`): no
+ * workspace, git or GitHub credential mounts, no GitHub variables, the
+ * default seccomp and AppArmor profiles, and only the provider config store.
+ */
+export function buildConfinedCodexAnalysisRunSpec(config: AgentConfig, params: ConfinedCodexAnalysisParams): AgentRunSpec {
+    const { modelName, taskId, executionType, reasoningLevel } = params;
+    const configPath = resolveCodexConfigPath(config.configPath);
+    assertCodexConfigPathAvailable(configPath);
+    const streamConfig = resolveCodexStreamConfig({ ...process.env, ...config.envVars });
+    const builder = new AgentRunSpecBuilder({
+        agentType: 'codex', image: config.dockerImage, alias: config.alias, stdin: true, user: '0:0',
+        name: `${config.alias || 'codex'}-${executionType || 'analysis'}-${createContainerExecutionId(taskId)}`,
+        network: agentRunNetwork(agentContainerNetwork()), security: { capAdd: ['CHOWN'] },
+        workspace: confinedAnalysisWorkspace(),
+    }).credentialBind(configPath, CONTAINER_CONFIG_PATH, false, { provider: 'codex', store: 'config', perRun: true });
+    for (const [name, value] of confinedAnalysisEnvironment(config.envVars)) builder.env(name, value);
+    builder.env('PROPR_REPO_SETUP', '0').env('PROPR_CODEX_TRUST_WORKSPACE', '0');
+    const cleanModelName = modelName?.slice(modelName.lastIndexOf(':') + 1);
+    builder.command(
+        'codex', 'exec', '--ephemeral', ...(cleanModelName ? ['--model', cleanModelName] : []), '--json',
+        ...CONFINED_CODEX_ARGS,
+        ...buildCodexStreamConfigArgs(streamConfig),
+        ...(reasoningLevel ? ['--config', `model_reasoning_effort="${reasoningLevel}"`] : []),
+        '--skip-git-repo-check', '--cd', '/home/node/workspace', '-',
+    );
+    logger.info({ requestedModel: cleanModelName, hasReasoningLevel: !!reasoningLevel, agentAlias: config.alias }, 'Docker args built for confined Codex analysis');
     return applyAgentRunLaunchWrapper(builder.build(), 'codex');
 }
 
