@@ -102,7 +102,7 @@ key ID, local persisted key thumbprint, installation, instance, public resource,
 positive numeric subject string, integer time bounds and lifetime. Repositories
 are nonempty, sorted, unique lowercase exact `owner/name` strings (at most 100,
 200 characters each, 4096 serialized characters). Scopes are a bounded array
-from `read plan publish execute review merge deploy manage`, including `read`.
+from `read plan publish execute review merge deploy manage contribute`, including `read`.
 The `X-ProPR-MCP-Resource` hint, when present, must equal the verified claim.
 Neither headers nor client arguments choose the destination or authority.
 

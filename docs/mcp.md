@@ -349,7 +349,10 @@ listed in direct setup; public Connect clients use Connect's discovery/consent.
 The [capability matrix](mcp-coverage.md) maps supported operations to tools.
 `tools/list` is authoritative for the current user's scopes and instance
 permissions. Scope families are `read`, `plan`, `publish`, `execute`, `review`,
-`merge`, `deploy`, `manage`; scopes never grant extra GitHub or instance access.
+`merge`, `deploy`, `manage`, `contribute`; scopes never grant extra GitHub or instance access.
+`contribute` covers [contributor reviews](./docs/features/contributor-reviews.md),
+which publish to public upstream repositories with the contributor's own credential;
+existing grants do not receive it, so reconnect and check it to use those tools.
 Repository restrictions are explicit lists. Administrative tools additionally
 require the existing `instance.manage_settings`, `instance.manage_agents`,
 `instance.manage_runtime` or `instance.manage_members` permission. Goal and plan ownership is preserved.

@@ -266,7 +266,7 @@ export function mountMcpBrowser(app: Router, oauth: McpOAuthProvider, overrides:
     res.type('html').send(renderMcpPage('Connect an app', `
       <p><strong>${escape(pending.client.client_name || pending.client.client_id)}</strong> wants access to this ProPR instance as <strong>${escape(req.user!.username)}</strong>.</p>
       <p>Instance: ${escape(oauth.config.instanceId)}</p>
-      <p>Choose permissions below. Read is required; leave optional permissions unchecked for read-only access. Execute can start work; publish creates GitHub issues; merge can merge reviewed changes; manage changes instance configuration.</p>
+      <p>Choose permissions below. Read is required; leave optional permissions unchecked for read-only access. Execute can start work; publish creates GitHub issues; merge can merge reviewed changes; manage changes instance configuration; contribute reviews your own pull requests on upstream repositories and publishes as you.</p>
       <p>Choose repositories. Access always remains limited by your current permissions. You can revoke this connection at any time.</p>
       <form method="post" data-consent-form>${csrf(req)}<input type="hidden" name="request" value="${escape(id)}">
         <section role="group" aria-labelledby="permissions-heading" data-selection-group="permissions">

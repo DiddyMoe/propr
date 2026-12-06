@@ -1,6 +1,6 @@
 import { API_BASE_URL, apiFetch, handleApiResponse } from './apiClient';
 
-export const MCP_ALL_SCOPES = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage'] as const;
+export const MCP_ALL_SCOPES = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage', 'contribute'] as const;
 export type McpScope = typeof MCP_ALL_SCOPES[number];
 
 export interface McpStatus {

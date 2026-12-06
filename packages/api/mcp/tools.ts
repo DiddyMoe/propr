@@ -39,6 +39,7 @@ import { implementPlanPreflight } from './implementPlanPreflight.js';
 import { implementPlanSpendCeiling, maxPlanCostUsdSchema } from './implementPlanSpendCeiling.js';
 import type { PlanPreflightOutcome } from '../routes/planPreflightGate.js';
 import { addPullRequestTools } from './toolsPullRequests.js';
+import { addContributorReviewTools } from './toolsContributorReviews.js';
 import { addContextTools, assertRelativePath } from './toolsContext.js';
 import { addAdministrationTools } from './toolsAdministration.js';
 import { addPluginTools } from './toolsPlugins.js';
@@ -104,6 +105,8 @@ export interface ToolContext { principal: McpPrincipal; args: Args; operationId?
 export interface McpTool {
   name: string; description: string; scope: McpScope; schema: z.ZodObject; readOnly?: boolean;
   permission?: InstancePermission;
+  /** `contributor` checks `repository` against the caller's contributor allowlist instead of the grant's repositories. */
+  repositoryPolicy?: 'contributor';
   /** `optional` opts one arm of an exactly-one-of schema out of the target check; the default fails closed. */
   target?: { table: string; column: string; arg: string; owner?: string; optional?: boolean };
   /**
@@ -202,6 +205,7 @@ export function createToolCatalog(deps: ToolDeps): McpTool[] {
   addMaintenanceTools(tools, deps);
   addArtifactTools(tools, deps, planner, goals);
   addPullRequestTools(tools, deps);
+  addContributorReviewTools(tools, deps);
   addRepositoryEventTools(tools, deps);
   addContextTools(tools, deps);
   addManagementTools(tools, deps, { todos, config, runtime });
@@ -333,17 +337,20 @@ export function createToolCatalog(deps: ToolDeps): McpTool[] {
     principal: McpPrincipal,
     repositories?: Map<string, Promise<void>>,
   ): Promise<void> => {
+    const original = tools.find(tool => tool.name === row.tool);
     if (row.repository) {
+      const contributor = original?.repositoryPolicy === 'contributor';
       const options = { includeDisabled: row.tool.endsWith('_repository_configuration'), allowUnconfigured: row.tool === 'remove_repository_configuration' };
-      const key = `${row.repository}\0${Number(options.includeDisabled)}${Number(options.allowUnconfigured)}`;
+      const key = `${row.repository}\0${Number(options.includeDisabled)}${Number(options.allowUnconfigured)}${contributor ? '\0contributor' : ''}`;
       let authorization = repositories?.get(key);
       if (!authorization) {
-        authorization = policy.repository(principal, row.repository, false, options);
+        authorization = contributor
+          ? policy.contributorRepository(principal, row.repository)
+          : policy.repository(principal, row.repository, false, options);
         repositories?.set(key, authorization);
       }
       await authorization;
     }
-    const original = tools.find(tool => tool.name === row.tool);
     if (original?.permission) policy.requirePermission(principal, original.permission);
   };
   const authorizeOperation = async (

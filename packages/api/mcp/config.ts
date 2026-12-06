@@ -1,6 +1,6 @@
 import { redactDetails, redactSecrets, type McpErrorEnvelope, type McpErrorStage } from './errorEnvelope.js';
 
-export const MCP_SCOPES = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage'] as const;
+export const MCP_SCOPES = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage', 'contribute'] as const;
 export type McpScope = typeof MCP_SCOPES[number];
 
 export interface McpConfig {

@@ -19918,6 +19918,7 @@ components:
             merge: MCP `merge` scope
             deploy: MCP `deploy` scope
             manage: MCP `manage` scope
+            contribute: MCP `contribute` scope
     webhookSignature:
       type: apiKey
       in: header

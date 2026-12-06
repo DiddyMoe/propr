@@ -16,7 +16,7 @@ export interface McpConnectedApp {
 export const REPOSITORY_PREVIEW_LIMIT = 10;
 
 /** Canonical scope family order documented in docs/mcp.md. */
-export const MCP_SCOPE_ORDER = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage'] as const;
+export const MCP_SCOPE_ORDER = ['read', 'plan', 'publish', 'execute', 'review', 'merge', 'deploy', 'manage', 'contribute'] as const;
 
 const scopeRank = new Map<string, number>(MCP_SCOPE_ORDER.map((scope, index) => [scope, index]));
 

@@ -145,7 +145,8 @@ async function runTool({ tool, raw, principal, deps, access, signal }: ToolInvoc
   access.repository = args.repository;
   deps.policy.requireScope(principal, tool.scope);
   if (tool.permission) deps.policy.requirePermission(principal, tool.permission);
-  if (args.repository && tool.name !== 'create_repository_configuration') await deps.policy.repository(principal, args.repository, !tool.readOnly, { includeDisabled: tool.name.endsWith('_repository_configuration'), allowUnconfigured: tool.name === 'remove_repository_configuration' });
+  if (args.repository && tool.repositoryPolicy === 'contributor') await deps.policy.contributorRepository(principal, args.repository);
+  else if (args.repository && tool.name !== 'create_repository_configuration') await deps.policy.repository(principal, args.repository, !tool.readOnly, { includeDisabled: tool.name.endsWith('_repository_configuration'), allowUnconfigured: tool.name === 'remove_repository_configuration' });
   // A deleted target cannot be reloaded, but its owner/grant-bound receipt can
   // still be returned after current scope and repository authorization.
   const deletedReplay = !tool.readOnly && tool.name.startsWith('delete_')
@@ -157,6 +158,8 @@ async function runTool({ tool, raw, principal, deps, access, signal }: ToolInvoc
   let cancellationReplay: Record<string, unknown> | undefined;
   if (tool.name === 'cancel_operation') {
     const source = await new McpOperations(deps.db).get(principal, args.operationId);
+    // Contributor reviews target repositories outside the grant; their own tool owns cancellation.
+    if (source.tool === 'review_external_pull_request') throw new McpError('USE_EXPLICIT_TOOL', 'Cancel a contributor review with cancel_contributor_review and its requestId.');
     operationRepository = source.repository;
     if (operationRepository) { access.repository = operationRepository; await deps.policy.repository(principal, operationRepository, true); }
     if (['generate_plan', 'refine_plan'].includes(source.tool)) deps.policy.requireScope(principal, 'plan');

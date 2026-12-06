@@ -11,6 +11,7 @@ import { McpConnect, MCP_CONNECT_CONTRACT, instanceAudience } from './connect.js
 import { McpError, MCP_SCOPES, type McpConfig, type McpScope } from './config.js';
 import { McpOAuthProvider, type McpGrant } from './oauth.js';
 import { secret } from './store.js';
+import { ContributorRepositoryStore } from '../contributorReviews/repositories.js';
 
 export interface McpPrincipal {
   user: GitHubUser;
@@ -27,6 +28,7 @@ export class McpPolicy {
     readonly config: McpConfig,
     // The browser's GitHub grant; see sharedCredential().
     private readonly userGrants: Pick<GitHubUserGrantService, 'resolve'> = githubUserGrantService,
+    private readonly contributorRepositories: Pick<ContributorRepositoryStore, 'findByName'> = new ContributorRepositoryStore(),
   ) {
     this.jwks = config.connect ? createRemoteJWKSet(new URL(config.connect.jwks), { timeoutDuration: 5000, cooldownDuration: 30_000 }) : undefined;
   }
@@ -227,6 +229,18 @@ export class McpPolicy {
 
   requirePermission(principal: McpPrincipal, permission: InstancePermission): void {
     if (!principal.authorization.permissions.includes(permission)) throw new McpError('INSUFFICIENT_INSTANCE_PERMISSION', `This operation requires ${permission}.`, 403);
+  }
+
+  /**
+   * Gate for `repositoryPolicy: 'contributor'` tools: the target is an upstream
+   * repository ProPR does not manage, so the boundary is the `contribute` scope
+   * plus the caller's contributor allowlist instead of the grant's repositories.
+   */
+  async contributorRepository(principal: McpPrincipal, repository: string): Promise<void> {
+    this.requireScope(principal, 'contribute');
+    if (!await this.contributorRepositories.findByName(principal.user.id, repository)) {
+      throw new McpError('REPOSITORY_FORBIDDEN', 'Repository is not on your contributor review list. Add it in Settings → Contributor reviews.', 403);
+    }
   }
 
   async repository(principal: McpPrincipal, repository: string, write = false, options: boolean | { includeDisabled?: boolean; allowUnconfigured?: boolean } = false): Promise<void> {
