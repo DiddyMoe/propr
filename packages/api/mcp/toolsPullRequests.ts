@@ -20,7 +20,8 @@ import { loadPullRequestScores } from '../routes/reviewScoreStats.js';
 import { pullRequestReadinessTool } from './toolsPullRequestReadiness.js';
 import { callWorkflow } from './adapter.js';
 import { type Args, type McpTool, type ToolDeps, repositorySchema, idSchema, mutationShape, ok, textSchema } from './tools.js';
-import { ULTRAFIX_LABEL, type InventoryOptions, findRepositoryModelLabel, hasUltrafixLabel, labelNames, listPullRequestInventory, lookupRepositoryModelLabel, managedModelLabels, repositoryModelLabels, resolveEnabledModel } from './pullRequestInventory.js';
+import { ULTRAFIX_LABEL, type InventoryOptions, findRepositoryModelLabel, hasUltrafixLabel, labelNames, listPullRequestInventory, lookupRepositoryModelLabel, managedModelLabels, repositoryModelLabels } from './pullRequestInventory.js';
+import { resolveEnabledModel } from './modelChoices.js';
 import {
   type PullRequestStateSource,
   assertMergePreconditions,

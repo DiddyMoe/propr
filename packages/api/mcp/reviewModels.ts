@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { McpError } from './config.js';
 import { classifyError } from './errorEnvelope.js';
 import type { Args, McpTool } from './tools.js';
-import { type ModelChoice, describeChoices, enabledModelChoices, matchEnabledModel } from './pullRequestInventory.js';
+import { type ModelChoice, describeChoices, enabledModelChoices, matchEnabledModel } from './modelChoices.js';
 import { assertPullRequestHead, assertPullRequestOpen } from './pullRequestPreconditions.js';
 
 /** Upper bound on one review fan-out: every listed model is an independent review run. */
