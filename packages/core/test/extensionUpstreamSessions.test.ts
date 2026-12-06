@@ -9,7 +9,7 @@ import { extensionTestResources } from './helpers/extensionTestResources.js';
 import { ExtensionLibraryStore, extensionTokenHash, type ExtensionLaunchContext } from '../src/extensions/extensionProfileStore.js';
 import { extensionGatewayCall } from '../src/extensions/mcpGateway.js';
 import { EXTENSION_LIMITS } from '@propr/shared';
-import { ExtensionUpstreamRequestError, ExtensionUpstreamSessionNotFoundError, ExtensionUpstreamUnauthorizedError, type ExtensionMcpExchange, type ExtensionMcpSend } from '../src/extensions/endpointPolicy.js';
+import { ExtensionUpstreamRequestError, ExtensionUpstreamSessionNotFoundError, ExtensionUpstreamUnauthorizedError, requestExtensionMcp, type ExtensionMcpExchange, type ExtensionMcpSend } from '../src/extensions/endpointPolicy.js';
 import { ExtensionUpstreamHandshakeIncompleteError, ExtensionUpstreamHandshakeUnauthorizedError, ExtensionUpstreamSessionCapacityError, ExtensionUpstreamSessionEndedError, ExtensionUpstreamSessions, MCP_2026_REVISION, UPSTREAM_SESSION_LIMITS, closeExtensionGrantSessions, closeExtensionUpstreamSessions, extensionUpstreamSessions, openUpstreamSession, probeExtensionMcp } from '../src/extensions/mcpUpstreamSessions.js';
 import { up } from '../src/db/migrations/20261013210000_extension_profiles.js';
 import { up as grantMigration } from '../src/db/migrations/20261013220000_extension_grant_network.js';
@@ -639,7 +639,6 @@ test('Test connections names why a server is unavailable: HTTP status, JSON-RPC 
     if (mode === 'rpc-error' && rpc.method === 'initialize') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, error: { code: -32600, message: leaked } })); return; }
     res.writeHead(rpc.method === 'initialize' ? 503 : 400, { 'content-type': 'text/plain' }).end(leaked);
   });
-  const { requestExtensionMcp } = await import('../src/extensions/endpointPolicy.js');
   // The real transport: each era's failure, by status.
   const status = await probeExtensionMcp('https://8.8.8.8/mcp', 'probe-token', {}, requestExtensionMcp);
   assert.deepEqual([status.reachable, status.session, status.reason], [false, null, 'initialize: HTTP 503; server/discover: HTTP 400']);
@@ -671,7 +670,6 @@ test('an event stream whose CRLF is split across network chunks keeps each multi
     for (const chunk of ['data: {"jsonrpc":"2.0",\r', `\ndata: "id":${JSON.stringify(rpc.id)},\r`, '\ndata: "result":{"text":"whole"}}\r', '\n\r', '\n']) { res.write(chunk); await flush(); }
     res.end();
   });
-  const { requestExtensionMcp } = await import('../src/extensions/endpointPolicy.js');
   assert.deepEqual(await requestExtensionMcp('https://8.8.8.8/mcp', { jsonrpc: '2.0', id: 7, method: 'ping' }), { jsonrpc: '2.0', id: 7, result: { text: 'whole' } });
 });
 
@@ -747,7 +745,7 @@ async function accountedGrant(t: TestContext, taskId: string) {
   const f = await fixture(t);
   const token = await f.launch(taskId);
   const row = () => f.database('extension_run_grants').where({ token_hash: extensionTokenHash(token) }).first();
-  return { f, token, call: (body: unknown) => extensionGatewayCall(f.store, token, 'echo', body, undefined, f.sessions), bytes: async () => Number((await row()).bytes), connections: async () => Number((await row()).connections) };
+  return { f, token, call: (body: unknown, send?: ExtensionMcpSend) => extensionGatewayCall(f.store, token, 'echo', body, send, f.sessions), bytes: async () => Number((await row()).bytes), connections: async () => Number((await row()).connections) };
 }
 
 test('a failed initialize response that falls back to server/discover is still charged; an oversized one spends the reservation', async t => {
@@ -808,7 +806,7 @@ test('responses to answered server-to-client requests share the call\'s reservat
   let answerPadding = 0; let answered = 0; let requests = 0;
   let release: () => void = () => undefined;
   const upstream = await accountedUpstream(t, async (rpc, reply, res) => {
-    if (rpc.error) { answered++; reply(JSON.stringify({ jsonrpc: '2.0', result: { padding: 'a'.repeat(answerPadding) } })); if (answered === requests) release(); return true; }
+    if (rpc.error) { reply(JSON.stringify({ jsonrpc: '2.0', result: { padding: 'a'.repeat(answerPadding) } })); return true; }
     if (rpc.method !== 'tools/call') return false;
     answered = 0;
     const all = new Promise<void>(resolve => { release = resolve; });
@@ -817,24 +815,29 @@ test('responses to answered server-to-client requests share the call\'s reservat
       const event = `data: ${JSON.stringify({ jsonrpc: '2.0', id: `sampling-${i}`, method: 'sampling/createMessage', params: {} })}\n\n`;
       upstream.sent += Buffer.byteLength(event); res.write(event);
     }
-    // The upstream answers the call only after every server-to-client request was answered.
+    // The upstream answers the call only after the gateway finished every answer, its response included: one still
+    // in flight when the call settles is cut short and charged separately.
     await Promise.race([all, new Promise(resolve => setTimeout(resolve, 2_000))]);
     if (res.destroyed) return true;
     const event = `data: ${JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { content: [{ type: 'text', text: 'after answers' }] } })}\n\n`;
     upstream.sent += Buffer.byteLength(event); res.end(event);
     return true;
   });
+  const send: ExtensionMcpSend = async (...request) => {
+    try { return await requestExtensionMcp(...request); }
+    finally { if ((request[1] as { error?: unknown } | null)?.error && ++answered === requests) release(); }
+  };
   const g = await accountedGrant(t, 'reverse-answer-run');
   // Three answers, each answered upstream with a 100 KiB body: all of it is charged with the call.
   requests = 3; answerPadding = 100 * 1024;
-  const result = await g.call(callEcho(1, 'answers')) as { result: { content: { text: string }[] } };
+  const result = await g.call(callEcho(1, 'answers'), send) as { result: { content: { text: string }[] } };
   assert.equal(result.result.content[0].text, 'after answers');
   assert.equal(answered, 3);
   assert.equal(await g.bytes(), upstream.sent);
   // Eight answers of 200 KiB exceed the reservation: the call fails and keeps all of it.
   const before = await g.bytes();
   requests = 8; answerPadding = 200 * 1024;
-  await assert.rejects(g.call(callEcho(2, 'flood')), /connection failed/);
+  await assert.rejects(g.call(callEcho(2, 'flood'), send), /connection failed/);
   assert.equal(await g.bytes() - before, EXTENSION_LIMITS.responseBytes);
   assert.equal(await g.connections(), 0);
 });
