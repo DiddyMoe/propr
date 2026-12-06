@@ -21,6 +21,7 @@ export type {
     MergeConflictJobData,
     AgentRunJobData,
     AgentRunPhase,
+    ContributorReviewJobData,
     SystemAction,
     AutoResolveContext,
     JobData,

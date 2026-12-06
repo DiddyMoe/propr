@@ -303,7 +303,16 @@ export interface AgentRunJobData extends AgentCapacityDeferralData {
     actingMutationsOwed?: { actingMutations: number | null };
 }
 
-export type JobData = IssueJobData | CommentJobData | TaskImportJobData | GoalJobData | SystemTaskJobData | IndexingJobData | MergeConflictJobData | AgentRunJobData;
+/**
+ * A contributor review. The durable request row holds every input; the job
+ * carries only its ID, never comment text or credentials.
+ */
+export interface ContributorReviewJobData {
+    requestId: string;
+    correlationId: string;
+}
+
+export type JobData = IssueJobData | CommentJobData | TaskImportJobData | GoalJobData | SystemTaskJobData | IndexingJobData | MergeConflictJobData | AgentRunJobData | ContributorReviewJobData;
 
 export interface ClaudeOutputResult {
     type?: string;

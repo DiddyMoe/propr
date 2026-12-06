@@ -162,6 +162,7 @@ export type {
     IndexingJobData,
     MergeConflictJobData,
     AgentRunJobData,
+    ContributorReviewJobData,
     AgentRunPhase,
     JobData,
     JobResult,
