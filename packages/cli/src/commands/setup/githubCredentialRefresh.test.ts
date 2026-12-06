@@ -234,8 +234,9 @@ test('a delayed 401 for a token renewed by a concurrent call retries with the re
   const actions = createDefaultActions(env.config, {
     refreshGithubCredential: async refreshToken => { refreshCalls.push(refreshToken); return expiring('ghu_fresh', 'ghr_fresh', now); },
   });
+  // Either call may reach the relay first; the held 401 waits for whichever one that was.
   const first = actions.fetchRelayInstallations({ relayUrl: env.relayUrl }).finally(firstDone);
-  const second = actions.fetchRelayInstallations({ relayUrl: env.relayUrl });
+  const second = actions.fetchRelayInstallations({ relayUrl: env.relayUrl }).finally(firstDone);
   assert.equal((await first).username, 'user-of-ghu_fresh');
   assert.equal((await second).username, 'user-of-ghu_fresh');
   assert.deepEqual(refreshCalls, ['ghr_live']);
