@@ -32,6 +32,7 @@ import { processSystemTaskJob } from './jobs/processSystemTaskJob.js';
 import { processMergeConflictJob } from './jobs/processMergeConflictJob.js';
 import { processGoalJob } from './jobs/processGoalJob.js';
 import { processAgentRunJob } from './jobs/processAgentRunJob.js';
+import { processContributorReviewJob } from './jobs/contributorReview/job.js';
 import { processAgentActionJob } from './jobs/processAgentActionJob.js';
 import { createConfiguredMainWorker, type MainWorker } from './workerFactory.js';
 import { resolveWorkerConcurrency } from './workerConcurrency.js';
@@ -387,7 +388,7 @@ async function startWorker(options: WorkerOptions = {}): Promise<StartedWorker> 
             processTaskImportJob,
             processSystemTaskJob,
             processMergeConflictJob,
-            processGoalJob, processAgentRunJob, processAgentActionJob,
+            processGoalJob, processAgentRunJob, processAgentActionJob, processContributorReviewJob,
         },
         beforeProcess: guardWorkerIntake(intakeReadiness.isReady, heartbeatRedis, preventWithdrawnJob),
         beforeRun: configuredWorker => {

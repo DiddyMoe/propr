@@ -46,6 +46,7 @@ function createProcessorMocks(result: object = { status: 'complete' }) {
         processGoalJob: mock.fn(async () => result),
         processAgentRunJob: mock.fn(async () => result),
         processAgentActionJob: mock.fn(async () => result),
+        processContributorReviewJob: mock.fn(async () => result),
     };
 }
 
@@ -120,6 +121,7 @@ describe('worker behavioral contracts', () => {
             ['processGoal', 'processGoalJob'],
             ['processAgentRun', 'processAgentRunJob'],
             ['processAgentAction', 'processAgentActionJob'],
+            ['processContributorReview', 'processContributorReviewJob'],
         ] as const;
 
         for (const [jobName, processorName] of names) {

@@ -2,6 +2,7 @@ import type { Job, Worker } from 'bullmq';
 import type {
     AgentRunJobData,
     CommentJobData,
+    ContributorReviewJobData,
     GoalJobData,
     IssueJobData,
     JobResult,
@@ -10,7 +11,8 @@ import type {
     TaskImportJobData,
 } from '@propr/core';
 
-export type MainJobData = IssueJobData | CommentJobData | GoalJobData | TaskImportJobData | SystemTaskJobData | MergeConflictJobData | AgentRunJobData;
+export type MainJobData = IssueJobData | CommentJobData | GoalJobData | TaskImportJobData | SystemTaskJobData | MergeConflictJobData | AgentRunJobData
+    | ContributorReviewJobData;
 export type MainWorker = Worker<MainJobData, JobResult>;
 
 export interface MainJobProcessors {
@@ -22,6 +24,7 @@ export interface MainJobProcessors {
     processGoalJob: (job: Job<GoalJobData>) => Promise<JobResult>;
     processAgentRunJob: (job: Job<AgentRunJobData>) => Promise<JobResult>;
     processAgentActionJob: (job: Job<AgentRunJobData>) => Promise<JobResult>;
+    processContributorReviewJob: (job: Job<ContributorReviewJobData>) => Promise<JobResult>;
 }
 
 export type MainWorkerFactory = (
@@ -51,6 +54,8 @@ export function createMainJobProcessor(processors: MainJobProcessors, beforeProc
                 return processors.processAgentRunJob(job as Job<AgentRunJobData>);
             case 'processAgentAction':
                 return processors.processAgentActionJob(job as Job<AgentRunJobData>);
+            case 'processContributorReview':
+                return processors.processContributorReviewJob(job as Job<ContributorReviewJobData>);
             default:
                 throw new Error(`Unknown job type: ${job.name}`);
         }
