@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/api/contributor-reviews`. See
   [Contributor reviews](docs/docs/features/contributor-reviews.md).
 
+### Fixed
+
+- **Fly dashboard launches with app images built on Alpine 3.25.** Alpine 3.25
+  moved Valkey's Lua engine into a separate package, so a newly built app image
+  started its queue store without it and no job could run. The image now
+  includes the engine. The published 0.9.4 image is not affected.
+
 ## [0.9.4] - 2026-12-01
 
 ### Added

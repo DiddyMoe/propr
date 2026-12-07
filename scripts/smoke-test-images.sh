@@ -206,6 +206,17 @@ echo "✓ app contains version-matched MCP documentation"
 # The worker builds custom agent bundles from the app image's /usr/src/app.
 "$REPO_ROOT/scripts/smoke-check-app-agent-build-context.sh" "$APP_TAG"
 
+# A Fly dashboard launch runs its queue store inside the app image. BullMQ needs
+# Lua scripts there, and PING answers without them, so start the real entrypoint
+# with a stand-in for node that runs one script.
+docker run --rm --network none --entrypoint sh "$APP_TAG" -c '
+  mkdir /tmp/bin
+  printf "%s\n" "#!/bin/sh" "exec valkey-cli -e EVAL \"return 1\" 0" > /tmp/bin/node
+  chmod +x /tmp/bin/node
+  PATH="/tmp/bin:$PATH" exec sh scripts/fly-launch-entrypoint.sh
+' >/dev/null
+echo "✓ app runs Lua scripts in its Fly launch queue store"
+
 wait_for_http() {
   local label="$1" url="$2" body
   echo "▸ waiting for $label on $url"

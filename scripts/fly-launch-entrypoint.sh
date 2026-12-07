@@ -5,6 +5,8 @@
 # same (FLY_REDIS_PERSISTENCE_FLAGS in packages/cli, pinned by a test). The
 # server is Valkey, the BSD-licensed Redis fork Alpine ships (the app image
 # installs valkey and valkey-cli); BullMQ and the session store use it as Redis.
+# Alpine builds Valkey's Lua engine as a module (valkey-lua). BullMQ runs on Lua
+# scripts, so the module is loaded here; without it valkey-server does not start.
 #
 # Redis starts first and stops last: on SIGTERM (a Fly stop) ProPR drains
 # against a live Redis, then Redis saves and exits. ProPR exiting by itself
@@ -17,7 +19,7 @@ redis_dir="$data_dir/redis"
 redis_port="${REDIS_PORT:-6379}"
 mkdir -p "$redis_dir"
 
-valkey-server --bind 127.0.0.1 --port "$redis_port" --dir "$redis_dir" --appendonly yes --save 300 1 --maxmemory-policy noeviction &
+valkey-server --loadmodule /usr/lib/valkey/modules/lua.so --bind 127.0.0.1 --port "$redis_port" --dir "$redis_dir" --appendonly yes --save 300 1 --maxmemory-policy noeviction &
 redis_pid=$!
 
 tries=0
